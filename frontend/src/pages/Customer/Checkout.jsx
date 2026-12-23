@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../utils/supabase'
 import LocationPicker from '../../shared/LocationPicker'
+import { toOrderOptions } from '../../lib/cartOptions'
+import { TIP_PRESETS, computeTotals, parseTip } from '../../lib/checkoutMath'
 import { useCart } from './CartContext'
 
 const DELIVERY_FEE = 30
@@ -19,6 +21,9 @@ export default function Checkout({ user }) {
 
   const [paymentMethod, setPaymentMethod] = useState('cod')
   const [instructions, setInstructions] = useState('')
+  const [deliveryInstructions, setDeliveryInstructions] = useState('')
+  const [tipChoice, setTipChoice] = useState(0) // a preset amount, or 'custom'
+  const [customTip, setCustomTip] = useState('')
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
 
@@ -36,8 +41,8 @@ export default function Checkout({ user }) {
       })
   }, [user.id])
 
-  const tax = subtotal * TAX_RATE
-  const total = subtotal + DELIVERY_FEE + tax
+  const tip = parseTip(tipChoice === 'custom' ? customTip : tipChoice)
+  const { tax, total } = computeTotals({ subtotal, deliveryFee: DELIVERY_FEE, taxRate: TAX_RATE, tip })
 
   const saveNewAddress = async (e) => {
     e.preventDefault()
@@ -90,9 +95,11 @@ export default function Checkout({ user }) {
         delivery_address_id: selectedAddressId,
         subtotal: Number(subtotal.toFixed(2)),
         delivery_fee: DELIVERY_FEE,
-        tax: Number(tax.toFixed(2)),
-        total: Number(total.toFixed(2)),
-        special_instructions: instructions || null,
+        tax,
+        tip,
+        total,
+        special_instructions: instructions.trim() || null,
+        delivery_instructions: deliveryInstructions.trim() || null,
       })
       .select()
       .single()
@@ -110,6 +117,7 @@ export default function Checkout({ user }) {
         item_name: item.name,
         unit_price: item.price,
         quantity: item.quantity,
+        options: toOrderOptions(item.options),
       })),
     )
 
@@ -196,13 +204,62 @@ export default function Checkout({ user }) {
       </div>
 
       <div className="cd-card">
-        <h2>Special instructions</h2>
+        <h2>Note for the restaurant</h2>
         <textarea
           rows={2}
-          placeholder="E.g. leave at the door, less spicy…"
+          maxLength={300}
+          placeholder="E.g. less spicy, no onions…"
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
         />
+      </div>
+
+      <div className="cd-card">
+        <h2>Delivery instructions</h2>
+        <textarea
+          rows={2}
+          maxLength={300}
+          placeholder="E.g. don't ring the bell, leave at the door, call on arrival…"
+          value={deliveryInstructions}
+          onChange={(e) => setDeliveryInstructions(e.target.value)}
+        />
+      </div>
+
+      <div className="cd-card">
+        <h2>Tip your delivery partner</h2>
+        <p className="cd-tip-hint">100% of the tip goes to your delivery partner.</p>
+        <div className="cd-tip-row">
+          {TIP_PRESETS.map((amount) => (
+            <button
+              key={amount}
+              type="button"
+              className={`cd-tip-chip ${tipChoice === amount ? 'active' : ''}`}
+              onClick={() => setTipChoice(amount)}
+            >
+              {amount === 0 ? 'No tip' : `₹${amount}`}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`cd-tip-chip ${tipChoice === 'custom' ? 'active' : ''}`}
+            onClick={() => setTipChoice('custom')}
+          >
+            Other
+          </button>
+        </div>
+        {tipChoice === 'custom' && (
+          <input
+            type="number"
+            min="0"
+            max="1000"
+            step="1"
+            inputMode="numeric"
+            aria-label="Custom tip amount"
+            placeholder="Enter amount in ₹"
+            value={customTip}
+            onChange={(e) => setCustomTip(e.target.value)}
+          />
+        )}
       </div>
 
       <div className="cd-card cd-order-summary">
@@ -218,6 +275,12 @@ export default function Checkout({ user }) {
           <span>Taxes</span>
           <span>₹{tax.toFixed(2)}</span>
         </div>
+        {tip > 0 && (
+          <div className="cd-cart-summary-row">
+            <span>Delivery partner tip</span>
+            <span>₹{tip.toFixed(2)}</span>
+          </div>
+        )}
         <div className="cd-cart-summary-row cd-total-row">
           <strong>Total</strong>
           <strong>₹{total.toFixed(2)}</strong>

@@ -120,15 +120,12 @@ export const IconFacebook = (props) => (
   </svg>
 )
 
+// Brand mark: three stacked tiffin tins with a carrying clasp (follows text colour).
 export const Logomark = (props) => (
-  <svg viewBox="0 0 40 40" width="34" height="34" {...props}>
-    <defs>
-      <linearGradient id="logomarkGradient" x1="0" y1="0" x2="40" y2="40">
-        <stop offset="0" stopColor="#FF4D6D" />
-        <stop offset="1" stopColor="#FF8A3D" />
-      </linearGradient>
-    </defs>
-    <rect width="40" height="40" rx="12" fill="url(#logomarkGradient)" />
-    <path d="M12 14h16M20 14v14M15 28h10" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
+  <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true" {...props}>
+    <path d="M12 2.5h8M16 2.5v4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    <rect x="6" y="7" width="20" height="6" rx="2.5" fill="currentColor" />
+    <rect x="6" y="14.5" width="20" height="6" rx="2.5" fill="currentColor" opacity=".72" />
+    <rect x="6" y="22" width="20" height="6" rx="2.5" fill="currentColor" opacity=".45" />
   </svg>
 )

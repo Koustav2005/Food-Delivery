@@ -2,15 +2,16 @@ import { useEffect, useMemo } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
 
-// Emoji markers instead of Leaflet's default pin (which needs bundled image
-// assets that break under most bundlers) — also matches the emoji-driven
-// visual language already used across the app (roles.js, dish thumbnails).
-function emojiIcon(emoji) {
+// Branded vector markers keep the map consistent with the rest of the app and
+// avoid the platform-dependent appearance of emoji glyphs.
+function markerIcon(markerId) {
+  const color = markerId === 'driver' ? '#087f78' : markerId === 'restaurant' ? '#f0a629' : '#334155'
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="38" height="46" viewBox="0 0 38 46"><path d="M19 44S34 29.4 34 16.8C34 8.5 27.3 2 19 2S4 8.5 4 16.8C4 29.4 19 44 19 44Z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="19" cy="17" r="6" fill="#fff"/><path d="M16 17h6M19 14v6" stroke="${color}" stroke-width="1.8" stroke-linecap="round"/></svg>`
   return L.divIcon({
-    html: `<span style="font-size:26px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))">${emoji}</span>`,
-    className: 'livemap-emoji-icon',
-    iconSize: [26, 26],
-    iconAnchor: [13, 22],
+    html: svg,
+    className: 'livemap-vector-icon',
+    iconSize: [38, 46],
+    iconAnchor: [19, 44],
   })
 }
 
@@ -50,7 +51,7 @@ export default function LiveMap({ markers, height = 320 }) {
         />
         <FitBounds markers={markers} />
         {markers.map((m) => (
-          <Marker key={m.id} position={[m.lat, m.lng]} icon={emojiIcon(m.emoji)}>
+          <Marker key={m.id} position={[m.lat, m.lng]} icon={markerIcon(m.id)}>
             {m.label && <Popup>{m.label}</Popup>}
           </Marker>
         ))}

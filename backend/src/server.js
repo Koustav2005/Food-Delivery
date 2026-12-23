@@ -18,7 +18,13 @@ const io = new Server(server, {
   cors: { origin: frontendOrigin },
 })
 
-app.use(cors({ origin: frontendOrigin }))
+app.use(cors({
+    origin: [
+        "http://localhost:5173",
+        "http://192.168.1.5:5173"
+    ],
+    credentials: true
+}));
 app.use(express.json())
 
 app.get('/health', (_req, res) => res.json({ ok: true }))
@@ -32,7 +38,7 @@ io.on('connection', (socket) => {
 })
 
 const port = process.env.PORT || 4000
-server.listen(port, () => {
+server.listen(port,'0.0.0.0',() => {
   console.log(`[server] listening on :${port}, accepting requests from ${frontendOrigin}`)
   // Give drivers' browsers a moment to reconnect and rejoin their
   // driver:<id> room after a restart before re-broadcasting any offers.

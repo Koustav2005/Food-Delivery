@@ -36,7 +36,35 @@ function createOrdersRouter(io) {
   })
 
   router.post('/:id/deliver', async (req, res) => {
-    const { driverId } = req.body
+    const { driverId, otp } = req.body
+
+    // The customer's delivery code must match before the order can complete
+    // (same rule as the complete_delivery() SQL function used by the driver app).
+    const MAX_ATTEMPTS = 5
+    const { data: otpRow } = await supabaseAdmin
+      .from('order_delivery_otps')
+      .select('otp, failed_attempts')
+      .eq('order_id', req.params.id)
+      .maybeSingle()
+
+    if (!otpRow) {
+      return res.status(409).json({ ok: false, reason: 'No delivery code exists for this order.' })
+    }
+    if (otpRow.failed_attempts >= MAX_ATTEMPTS) {
+      return res.status(429).json({ ok: false, reason: 'Too many wrong codes. Contact support.' })
+    }
+    if (typeof otp !== 'string' || otp !== otpRow.otp) {
+      await supabaseAdmin
+        .from('order_delivery_otps')
+        .update({ failed_attempts: otpRow.failed_attempts + 1 })
+        .eq('order_id', req.params.id)
+      return res.status(403).json({
+        ok: false,
+        reason: 'Incorrect delivery code.',
+        attempts_left: MAX_ATTEMPTS - (otpRow.failed_attempts + 1),
+      })
+    }
+
     const { data, error } = await supabaseAdmin
       .from('orders')
       .update({ status: 'DELIVERED', delivered_at: new Date().toISOString() })
@@ -53,11 +81,16 @@ function createOrdersRouter(io) {
     stopTrip(data.id)
     io.to(`order:${data.id}`).emit('order:update', data)
 
-    await supabaseAdmin.from('driver_payouts').insert({
-      driver_id: driverId,
-      order_id: data.id,
-      amount: data.delivery_fee,
-    })
+    // A DB trigger (0010/0011) normally creates this row already; upsert
+    // keeps the backend a safe fallback without a duplicate-key error.
+    await supabaseAdmin.from('driver_payouts').upsert(
+      {
+        driver_id: driverId,
+        order_id: data.id,
+        amount: Number(data.delivery_fee) + Number(data.tip ?? 0),
+      },
+      { onConflict: 'order_id', ignoreDuplicates: true },
+    )
 
     res.json({ ok: true, order: data })
   })

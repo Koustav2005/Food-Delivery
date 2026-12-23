@@ -4,6 +4,24 @@ import { IconStore, IconFileText, IconMapPin, IconCheck } from '../Auth/icons'
 import './RestaurantDashboard.css'
 
 const TABS = ['orders', 'menu', 'settings']
+const IMAGE_BUCKET = 'food-images'
+
+async function uploadPartnerImage(file, userId, folder) {
+  if (!file) return { url: null, error: null }
+  if (!file.type.startsWith('image/')) return { url: null, error: new Error('Choose an image file.') }
+  if (file.size > 5 * 1024 * 1024) return { url: null, error: new Error('Images must be smaller than 5 MB.') }
+
+  const extension = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+  const path = `${userId}/${folder}/${crypto.randomUUID()}.${extension}`
+  const { error: uploadError } = await supabase.storage.from(IMAGE_BUCKET).upload(path, file, {
+    cacheControl: '31536000',
+    contentType: file.type,
+    upsert: false,
+  })
+  if (uploadError) return { url: null, error: uploadError }
+  const { data } = supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path)
+  return { url: data.publicUrl, error: null }
+}
 
 const STATUS_ACTIONS = {
   PLACED: [
@@ -368,10 +386,19 @@ function OrdersTab({ restaurant }) {
             {order.order_items.map((item) => (
               <li key={item.id}>
                 {item.quantity} × {item.item_name}
+                {item.options?.length > 0 && (
+                  <small className="rd-order-options"> ({item.options.map((o) => o.name).join(', ')})</small>
+                )}
                 <span>₹{(item.unit_price * item.quantity).toFixed(2)}</span>
               </li>
             ))}
           </ul>
+
+          {order.special_instructions && (
+            <p className="rd-order-note">
+              <strong>Customer note:</strong> {order.special_instructions}
+            </p>
+          )}
 
           <div className="rd-order-foot">
             <strong>Total ₹{order.total}</strong>
@@ -398,7 +425,9 @@ function MenuTab({ restaurant }) {
   const [categories, setCategories] = useState([])
   const [items, setItems] = useState([])
   const [newCategory, setNewCategory] = useState('')
-  const [form, setForm] = useState({ name: '', price: '', categoryId: '', isVeg: true })
+  const [form, setForm] = useState({ name: '', price: '', categoryId: '', isVeg: true, imageFile: null })
+  const [savingImage, setSavingImage] = useState(false)
+  const [imageError, setImageError] = useState('')
 
   const load = async () => {
     const [{ data: cats }, { data: menuItems }] = await Promise.all([
@@ -431,14 +460,32 @@ function MenuTab({ restaurant }) {
   const addItem = async (e) => {
     e.preventDefault()
     if (!form.name.trim() || !form.price) return
-    await supabase.from('menu_items').insert({
+    setSavingImage(true)
+    setImageError('')
+    const { url, error: uploadError } = await uploadPartnerImage(
+      form.imageFile,
+      restaurant.owner_id,
+      `menu/${restaurant.id}`,
+    )
+    if (uploadError) {
+      setSavingImage(false)
+      setImageError(uploadError.message)
+      return
+    }
+    const { error: insertError } = await supabase.from('menu_items').insert({
       restaurant_id: restaurant.id,
       category_id: form.categoryId || null,
       name: form.name,
       price: Number(form.price),
       is_veg: form.isVeg,
+      image_url: url,
     })
-    setForm({ name: '', price: '', categoryId: '', isVeg: true })
+    setSavingImage(false)
+    if (insertError) {
+      setImageError(insertError.message)
+      return
+    }
+    setForm({ name: '', price: '', categoryId: '', isVeg: true, imageFile: null })
     load()
   }
 
@@ -516,8 +563,18 @@ function MenuTab({ restaurant }) {
             />
             Veg
           </label>
-          <button type="submit" className="rd-btn rd-btn-primary">
-            Add item
+          <label className="rd-file-field">
+            Food photo
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setForm((f) => ({ ...f, imageFile: e.target.files?.[0] ?? null }))}
+            />
+            <small>{form.imageFile ? form.imageFile.name : 'JPG, PNG or WebP · max 5 MB'}</small>
+          </label>
+          {imageError && <p className="rd-error">{imageError}</p>}
+          <button type="submit" className="rd-btn rd-btn-primary" disabled={savingImage}>
+            {savingImage ? 'Uploading…' : 'Add item'}
           </button>
         </form>
       </div>
@@ -533,6 +590,7 @@ function MenuTab({ restaurant }) {
 }
 
 function MenuList({ title, items, onToggle, onDelete }) {
+  const [editingId, setEditingId] = useState(null)
   if (items.length === 0) return null
   return (
     <div className="rd-card">
@@ -540,8 +598,8 @@ function MenuList({ title, items, onToggle, onDelete }) {
       <ul className="rd-menu-list">
         {items.map((item) => (
           <li key={item.id}>
-            <div className="rd-item-thumb" style={{ background: thumbGradient(item.name) }}>
-              <span>{dishEmoji(item)}</span>
+            <div className="rd-item-thumb" style={{ background: item.image_url ? '#dce8e3' : thumbGradient(item.name) }}>
+              {item.image_url ? <img src={item.image_url} alt="" loading="lazy" /> : <span>{dishEmoji(item)}</span>}
             </div>
             <span className="rd-item-name">
               <i className={`rd-veg-dot ${item.is_veg ? 'veg' : 'nonveg'}`} aria-hidden="true" />
@@ -556,13 +614,190 @@ function MenuList({ title, items, onToggle, onDelete }) {
               />
               {item.is_available ? 'Available' : 'Unavailable'}
             </label>
+            <button
+              type="button"
+              className="rd-btn rd-btn-sm"
+              onClick={() => setEditingId(editingId === item.id ? null : item.id)}
+            >
+              {editingId === item.id ? 'Close' : 'Customise'}
+            </button>
             <button type="button" className="rd-btn rd-btn-danger rd-btn-sm" onClick={() => onDelete(item.id)}>
               Delete
             </button>
+            {editingId === item.id && <OptionsEditor item={item} />}
           </li>
         ))}
       </ul>
     </div>
+  )
+}
+
+function OptionsEditor({ item }) {
+  const [groups, setGroups] = useState([])
+  const [error, setError] = useState('')
+  const [groupForm, setGroupForm] = useState({ name: '', kind: 'single', required: true, max: 2 })
+
+  const load = async () => {
+    const { data } = await supabase
+      .from('menu_option_groups')
+      .select('*, menu_options(*)')
+      .eq('menu_item_id', item.id)
+      .order('display_order')
+    setGroups(
+      (data ?? []).map((g) => ({
+        ...g,
+        menu_options: [...(g.menu_options ?? [])].sort((a, b) => a.display_order - b.display_order),
+      })),
+    )
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id])
+
+  const run = async (query) => {
+    const { error: err } = await query
+    setError(err ? err.message : '')
+    load()
+  }
+
+  const addGroup = (e) => {
+    e.preventDefault()
+    if (!groupForm.name.trim()) return
+    // "single" = pick exactly one (a variant like Size); "multi" = add-ons.
+    const single = groupForm.kind === 'single'
+    run(
+      supabase.from('menu_option_groups').insert({
+        menu_item_id: item.id,
+        name: groupForm.name.trim(),
+        min_select: single && groupForm.required ? 1 : 0,
+        max_select: single ? 1 : Math.max(1, Number(groupForm.max) || 1),
+        display_order: groups.length,
+      }),
+    )
+    setGroupForm({ name: '', kind: 'single', required: true, max: 2 })
+  }
+
+  const addOption = (group, name, price) =>
+    run(
+      supabase.from('menu_options').insert({
+        group_id: group.id,
+        name,
+        price_delta: Number(price) || 0,
+        display_order: group.menu_options.length,
+      }),
+    )
+
+  return (
+    <div className="rd-options-editor">
+      {error && <p className="rd-error">{error}</p>}
+
+      {groups.map((group) => (
+        <div key={group.id} className="rd-option-group">
+          <div className="rd-option-group-head">
+            <strong>{group.name}</strong>
+            <small>
+              {group.min_select >= 1 ? 'Required' : 'Optional'}
+              {group.max_select > 1 ? ` · up to ${group.max_select}` : ' · pick one'}
+            </small>
+            <button
+              type="button"
+              className="rd-btn rd-btn-danger rd-btn-sm"
+              onClick={() => run(supabase.from('menu_option_groups').delete().eq('id', group.id))}
+            >
+              Remove group
+            </button>
+          </div>
+          <ul>
+            {group.menu_options.map((o) => (
+              <li key={o.id}>
+                <span>{o.name}</span>
+                <span>{Number(o.price_delta) > 0 ? `+₹${Number(o.price_delta)}` : 'Free'}</span>
+                <label className="rd-switch">
+                  <input
+                    type="checkbox"
+                    checked={o.is_available}
+                    onChange={() => run(supabase.from('menu_options').update({ is_available: !o.is_available }).eq('id', o.id))}
+                  />
+                  {o.is_available ? 'Available' : 'Unavailable'}
+                </label>
+                <button
+                  type="button"
+                  className="rd-btn rd-btn-danger rd-btn-sm"
+                  onClick={() => run(supabase.from('menu_options').delete().eq('id', o.id))}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+          <NewOptionForm onAdd={(name, price) => addOption(group, name, price)} />
+        </div>
+      ))}
+
+      <form className="rd-inline-form" onSubmit={addGroup}>
+        <input
+          placeholder="New group, e.g. Size or Extras"
+          value={groupForm.name}
+          onChange={(e) => setGroupForm((f) => ({ ...f, name: e.target.value }))}
+        />
+        <select value={groupForm.kind} onChange={(e) => setGroupForm((f) => ({ ...f, kind: e.target.value }))}>
+          <option value="single">Pick one (variant)</option>
+          <option value="multi">Pick many (add-ons)</option>
+        </select>
+        {groupForm.kind === 'single' ? (
+          <label className="rd-checkbox">
+            <input
+              type="checkbox"
+              checked={groupForm.required}
+              onChange={(e) => setGroupForm((f) => ({ ...f, required: e.target.checked }))}
+            />
+            Required
+          </label>
+        ) : (
+          <input
+            type="number"
+            min="1"
+            aria-label="Max choices"
+            value={groupForm.max}
+            onChange={(e) => setGroupForm((f) => ({ ...f, max: e.target.value }))}
+          />
+        )}
+        <button type="submit" className="rd-btn rd-btn-primary">
+          Add group
+        </button>
+      </form>
+    </div>
+  )
+}
+
+function NewOptionForm({ onAdd }) {
+  const [name, setName] = useState('')
+  const [price, setPrice] = useState('')
+  const submit = (e) => {
+    e.preventDefault()
+    if (!name.trim()) return
+    onAdd(name.trim(), price)
+    setName('')
+    setPrice('')
+  }
+  return (
+    <form className="rd-inline-form" onSubmit={submit}>
+      <input placeholder="Option, e.g. Full" value={name} onChange={(e) => setName(e.target.value)} />
+      <input
+        type="number"
+        min="0"
+        step="0.01"
+        placeholder="Extra ₹"
+        value={price}
+        onChange={(e) => setPrice(e.target.value)}
+      />
+      <button type="submit" className="rd-btn rd-btn-sm">
+        Add option
+      </button>
+    </form>
   )
 }
 
@@ -573,12 +808,21 @@ function SettingsTab({ restaurant, onUpdated }) {
     addressLine: restaurant.address_line,
     city: restaurant.city,
     avgPrepMinutes: restaurant.avg_prep_minutes,
+    coverFile: null,
   })
   const [saving, setSaving] = useState(false)
+  const [imageError, setImageError] = useState('')
 
   const save = async (e) => {
     e.preventDefault()
     setSaving(true)
+    setImageError('')
+    const { url, error: uploadError } = await uploadPartnerImage(form.coverFile, restaurant.owner_id, `covers/${restaurant.id}`)
+    if (uploadError) {
+      setSaving(false)
+      setImageError(uploadError.message)
+      return
+    }
     const { data } = await supabase
       .from('restaurants')
       .update({
@@ -587,6 +831,7 @@ function SettingsTab({ restaurant, onUpdated }) {
         address_line: form.addressLine,
         city: form.city,
         avg_prep_minutes: Number(form.avgPrepMinutes),
+        ...(url ? { cover_image_url: url } : {}),
       })
       .eq('id', restaurant.id)
       .select()
@@ -638,6 +883,16 @@ function SettingsTab({ restaurant, onUpdated }) {
           City
           <input value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
         </label>
+        <label>
+          Restaurant cover image
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => setForm((f) => ({ ...f, coverFile: e.target.files?.[0] ?? null }))}
+          />
+          <small>{form.coverFile ? form.coverFile.name : 'JPG, PNG or WebP · max 5 MB'}</small>
+        </label>
+        {imageError && <p className="rd-error">{imageError}</p>}
         <label>
           Avg. prep time (minutes)
           <input

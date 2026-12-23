@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { BarChart3, Bell, Clock3, MapPin, Route, ShieldCheck, Star, UtensilsCrossed, WalletCards, Zap } from 'lucide-react'
 import { supabase } from '../../utils/supabase'
 import { ROLES, VEHICLE_TYPES } from './roles'
 import { writeCustomerRow, writeRestaurantRow, writeDriverRow, attachRoleRow } from './roleAttachment'
@@ -66,17 +67,17 @@ export default function AuthPage() {
 
   const role = useMemo(() => ROLES.find((r) => r.id === roleId), [roleId])
 
-  const particles = useMemo(
-    () =>
-      Array.from({ length: 18 }, (_, id) => ({
-        id,
-        size: 3 + Math.round(Math.random() * 5),
-        x: Math.round(Math.random() * 100),
-        dur: 10 + Math.round(Math.random() * 10),
-        delay: -Math.round(Math.random() * 18),
-        drift: Math.round((Math.random() - 0.5) * 60),
-      })),
-    [],
+  // Decorative background particles: randomised once on mount via a lazy
+  // state initializer (not during render, which the purity lint rule bans).
+  const [particles] = useState(() =>
+    Array.from({ length: 18 }, (_, id) => ({
+      id,
+      size: 3 + Math.round(Math.random() * 5),
+      x: Math.round(Math.random() * 100),
+      dur: 10 + Math.round(Math.random() * 10),
+      delay: -Math.round(Math.random() * 18),
+      drift: Math.round((Math.random() - 0.5) * 60),
+    })),
   )
 
   useEffect(() => {
@@ -302,14 +303,6 @@ export default function AuthPage() {
             />
           ))}
         </div>
-        <div className="floating-emoji" aria-hidden="true">
-          {role.emoji.map((e, i) => (
-            <span key={e} style={{ '--i': i }}>
-              {e}
-            </span>
-          ))}
-        </div>
-
         <div className="hero-content">
           <div className="brand">
             <Logomark />
@@ -320,14 +313,16 @@ export default function AuthPage() {
             <h1>{role.headline}</h1>
             <p>{role.subheadline}</p>
             <ul className="hero-features">
-              {role.features.map((f) => (
+              {role.features.map((f, i) => (
                 <li key={f.text}>
-                  <span className="feature-icon">{f.icon}</span>
+                  <FeatureIcon roleId={roleId} index={i} />
                   {f.text}
                 </li>
               ))}
             </ul>
           </div>
+
+          <HeroShowcase roleId={roleId} />
 
           <div className="hero-stats">
             {role.stats.map((s) => (
@@ -756,4 +751,41 @@ export default function AuthPage() {
       </div>
     </div>
   )
+}
+
+function HeroShowcase({ roleId }) {
+  const isCustomer = roleId === 'customer'
+  const isDriver = roleId === 'driver'
+  return (
+    <div className={`hero-showcase hero-showcase-${roleId}`} aria-hidden="true">
+      <div className="showcase-window">
+        <div className="showcase-window-top">
+          <span><span className="showcase-dot" /> Live workspace</span>
+          <ShieldCheck size={15} />
+        </div>
+        <div className="showcase-main-row">
+          <div className="showcase-art"><UtensilsCrossed size={25} /></div>
+          <div>
+            <strong>{isCustomer ? 'Your next favourite meal' : isDriver ? 'Smart delivery route' : 'Today’s kitchen pulse'}</strong>
+            <span>{isCustomer ? 'From a trusted kitchen nearby' : isDriver ? '3 stops · 28 min estimated' : 'Orders, menu and earnings in one place'}</span>
+          </div>
+          <div className="showcase-time"><Clock3 size={14} /> {isCustomer ? '28 min' : 'Live'}</div>
+        </div>
+        <div className="showcase-progress"><span /></div>
+        <div className="showcase-foot"><MapPin size={14} /> {isCustomer ? 'Delivering to your doorstep' : 'Built around your neighbourhood'}</div>
+      </div>
+      <div className="showcase-orb showcase-orb-one"><Zap size={17} /></div>
+      <div className="showcase-orb showcase-orb-two"><Star size={15} /></div>
+    </div>
+  )
+}
+
+function FeatureIcon({ roleId, index }) {
+  const icons = {
+    customer: [MapPin, Zap, Star],
+    restaurant: [Bell, BarChart3, UtensilsCrossed],
+    driver: [Route, WalletCards, Clock3],
+  }
+  const Icon = (icons[roleId] ?? icons.customer)[index] ?? Star
+  return <span className="feature-icon"><Icon size={17} strokeWidth={2} aria-hidden="true" /></span>
 }

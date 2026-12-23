@@ -3,6 +3,7 @@ import { Link, NavLink, Route, Routes } from 'react-router-dom'
 import { supabase } from '../../utils/supabase'
 import LocationPicker from '../../shared/LocationPicker'
 import { CartProvider, useCart } from './CartContext'
+import { BrandMark, IconBag, IconHome, IconOrders, IconPin, IconProfile } from './icons'
 import RestaurantList from './RestaurantList'
 import RestaurantMenu from './RestaurantMenu'
 import Cart from './Cart'
@@ -14,13 +15,19 @@ import './CustomerDashboard.css'
 
 export default function CustomerApp({ user, isAdmin }) {
   const [hasAddress, setHasAddress] = useState(null)
+  const [deliverTo, setDeliverTo] = useState(null)
 
   useEffect(() => {
     supabase
       .from('customer_addresses')
-      .select('id', { count: 'exact', head: true })
+      .select('label, city, is_default')
       .eq('customer_id', user.id)
-      .then(({ count }) => setHasAddress((count ?? 0) > 0))
+      .order('is_default', { ascending: false })
+      .limit(1)
+      .then(({ data }) => {
+        setDeliverTo(data?.[0] ?? null)
+        setHasAddress(Boolean(data?.length))
+      })
   }, [user.id])
 
   if (hasAddress === null) return null
@@ -29,10 +36,10 @@ export default function CustomerApp({ user, isAdmin }) {
   return (
     <CartProvider>
       <div className="cd-app">
-        <TopNav isAdmin={isAdmin} />
+        <TopNav isAdmin={isAdmin} deliverTo={deliverTo} />
         <main className="cd-main">
           <Routes>
-            <Route path="/" element={<RestaurantList />} />
+            <Route path="/" element={<RestaurantList user={user} />} />
             <Route path="/restaurant/:id" element={<RestaurantMenu />} />
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Checkout user={user} />} />
@@ -46,25 +53,72 @@ export default function CustomerApp({ user, isAdmin }) {
   )
 }
 
-function TopNav({ isAdmin }) {
+function CartLink({ className }) {
   const { itemCount } = useCart()
   return (
-    <header className="cd-topnav">
-      <Link to="/" className="cd-brand">
-        Tiffin
-      </Link>
-      <nav>
+    <Link to="/cart" className={className} aria-label={itemCount > 0 ? `Cart, ${itemCount} items` : 'Cart'}>
+      <IconBag />
+      {itemCount > 0 && <span className="cd-cart-count">{itemCount}</span>}
+    </Link>
+  )
+}
+
+function TopNav({ isAdmin, deliverTo }) {
+  return (
+    <>
+      <header className="cd-topnav">
+        <Link to="/" className="cd-brand">
+          <BrandMark />
+          Tiffin
+        </Link>
+        {deliverTo && (
+          <Link to="/profile" className="cd-location" title="Change delivery address">
+            <IconPin width={16} height={16} />
+            <span>
+              <b>{deliverTo.label}</b> {deliverTo.city}
+            </span>
+          </Link>
+        )}
+        <nav aria-label="Main">
+          <NavLink to="/" end>
+            Home
+          </NavLink>
+          <NavLink to="/orders">Orders</NavLink>
+          <NavLink to="/profile">Profile</NavLink>
+          {isAdmin && <Link to="/admin">Admin</Link>}
+        </nav>
+        <CartLink className="cd-cart-link" />
+      </header>
+
+      <nav className="cd-tabbar" aria-label="Main">
         <NavLink to="/" end>
+          <IconHome />
           Home
         </NavLink>
-        <NavLink to="/orders">Orders</NavLink>
-        <NavLink to="/profile">Profile</NavLink>
-        {isAdmin && <Link to="/admin">Admin</Link>}
+        <NavLink to="/orders">
+          <IconOrders />
+          Orders
+        </NavLink>
+        <NavLink to="/profile">
+          <IconProfile />
+          Profile
+        </NavLink>
+        <NavLink to="/cart">
+          <CartLinkIcon />
+          Cart
+        </NavLink>
       </nav>
-      <Link to="/cart" className="cd-cart-link">
-        🛒 {itemCount > 0 && <span className="cd-cart-count">{itemCount}</span>}
-      </Link>
-    </header>
+    </>
+  )
+}
+
+function CartLinkIcon() {
+  const { itemCount } = useCart()
+  return (
+    <span className="cd-tab-icon">
+      <IconBag />
+      {itemCount > 0 && <span className="cd-cart-count">{itemCount}</span>}
+    </span>
   )
 }
 

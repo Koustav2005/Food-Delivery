@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
+import { describeOptions } from '../../lib/cartOptions'
 import { useCart } from './CartContext'
 
 export default function Cart() {
@@ -24,17 +25,18 @@ export default function Cart() {
       <div className="cd-card">
         <ul className="cd-cart-list">
           {items.map((item) => (
-            <li key={item.menuItemId}>
+            <li key={item.lineId}>
               <span className="cd-item-name">
                 <i className={`cd-veg-dot ${item.isVeg ? 'veg' : 'nonveg'}`} aria-hidden="true" />
                 {item.name}
+                {item.options?.length > 0 && <small className="cd-item-options">{describeOptions(item.options)}</small>}
               </span>
               <div className="cd-stepper">
-                <button type="button" onClick={() => setQuantity(item.menuItemId, item.quantity - 1)}>
+                <button type="button" onClick={() => setQuantity(item.lineId, item.quantity - 1)}>
                   −
                 </button>
                 <span>{item.quantity}</span>
-                <button type="button" onClick={() => setQuantity(item.menuItemId, item.quantity + 1)}>
+                <button type="button" onClick={() => setQuantity(item.lineId, item.quantity + 1)}>
                   +
                 </button>
               </div>

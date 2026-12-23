@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Bike, ShoppingBag, Store, UserRound } from 'lucide-react'
 import { supabase } from './utils/supabase'
-import AuthPage from './pages/Auth/AuthPage'
 import { ROLES, VEHICLE_TYPES } from './pages/Auth/roles'
 import { attachRoleRow } from './pages/Auth/roleAttachment'
-import RestaurantDashboard from './pages/Restaurant/RestaurantDashboard'
-import CustomerApp from './pages/Customer/CustomerApp'
-import DriverDashboard from './pages/Driver/DriverDashboard'
-import AdminDashboard from './pages/Admin/AdminDashboard'
+
+const AuthPage = lazy(() => import('./pages/Auth/AuthPage'))
+const RestaurantDashboard = lazy(() => import('./pages/Restaurant/RestaurantDashboard'))
+const CustomerApp = lazy(() => import('./pages/Customer/CustomerApp'))
+const DriverPortal = lazy(() => import('./pages/Driver/DriverPortal'))
+const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard'))
 
 function activeRoleKey(userId) {
   return `tiffin-active-role-${userId}`
@@ -74,9 +76,9 @@ function App() {
     }
   }, [])
 
-  if (checking) return null
+  if (checking) return <AppLoading label="Preparing your Tiffin experience" />
 
-  if (!session) return <AuthPage />
+  if (!session) return <Suspense fallback={<AppLoading label="Loading sign in" />}><AuthPage /></Suspense>
 
   const pickRole = (roleName) => {
     sessionStorage.setItem(activeRoleKey(session.user.id), roleName)
@@ -108,10 +110,11 @@ function App() {
 
   return (
     <BrowserRouter>
-      <button type="button" className="tiffin-switch-role-fab" onClick={() => setShowRoleManager(true)}>
-        Account roles
-      </button>
-      <Routes>
+      <Suspense fallback={<AppLoading label="Loading your dashboard" />}>
+        <button type="button" className="tiffin-switch-role-fab" onClick={() => setShowRoleManager(true)}>
+          Switch workspace
+        </button>
+        <Routes>
         <Route
           path="/admin/*"
           element={isAdmin ? <AdminDashboard user={session.user} /> : <Navigate to="/" replace />}
@@ -122,14 +125,24 @@ function App() {
             effectiveRole === 'restaurant' ? (
               <RestaurantDashboard user={session.user} />
             ) : effectiveRole === 'driver' ? (
-              <DriverDashboard user={session.user} />
+              <DriverPortal user={session.user} />
             ) : (
               <CustomerApp user={session.user} isAdmin={isAdmin} />
             )
           }
         />
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
+  )
+}
+
+function AppLoading({ label }) {
+  return (
+    <div className="app-loading" role="status" aria-live="polite">
+      <span className="app-loading-mark">T</span>
+      <span>{label}<span className="app-loading-dots">...</span></span>
+    </div>
   )
 }
 
@@ -181,7 +194,7 @@ function RoleManager({ user, roles, canClose, onPick, onRoleAdded, onClose }) {
         <div className="tiffin-role-picker-grid">
           {existing.map((r) => (
             <button key={r.id} type="button" onClick={() => onPick(r.id)}>
-              <span>{r.emoji[0]}</span>
+              <span><RoleIcon roleId={r.id} /></span>
               {r.label}
             </button>
           ))}
@@ -198,7 +211,7 @@ function RoleManager({ user, roles, canClose, onPick, onRoleAdded, onClose }) {
                   className={addingRoleId === r.id ? 'active' : ''}
                   onClick={() => startAdding(r.id)}
                 >
-                  <span>{r.emoji[0]}</span>+ {r.label}
+                  <span><RoleIcon roleId={r.id} /></span>+ {r.label}
                 </button>
               ))}
             </div>
@@ -243,6 +256,11 @@ function RoleManager({ user, roles, canClose, onPick, onRoleAdded, onClose }) {
       </div>
     </div>
   )
+}
+
+function RoleIcon({ roleId }) {
+  const Icon = roleId === 'restaurant' ? Store : roleId === 'driver' ? Bike : roleId === 'customer' ? ShoppingBag : UserRound
+  return <Icon size={21} strokeWidth={1.9} aria-hidden="true" />
 }
 
 export default App

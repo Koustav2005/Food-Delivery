@@ -1,8 +1,8 @@
 .ad-page {
-  --ad-c1: #334155;
-  --ad-c2: #0f172a;
-  --ad-border: #e2e8f0;
-  --ad-sub: #64748b;
+  --ad-c1: #12262b;
+  --ad-c2: #12262b;
+  --ad-border: #d9dfde;
+  --ad-sub: #5c6b6f;
   max-width: 1080px;
   margin: 0 auto;
   padding: 32px 20px 64px;
@@ -81,7 +81,7 @@
   top: 4px;
   bottom: 4px;
   left: 0;
-  background: linear-gradient(135deg, var(--ad-c1), var(--ad-c2));
+  background: var(--ad-c1);
   border-radius: 9px;
   transition: transform 0.25s ease;
 }
@@ -91,7 +91,7 @@
   border: 1px solid var(--ad-border);
   border-radius: 16px;
   padding: 20px;
-  box-shadow: 0 10px 30px -20px rgba(15, 23, 42, 0.15);
+  box-shadow: none;
 }
 
 .ad-empty {
@@ -164,3 +164,24 @@
   background: #ffe0e6;
   color: #c81e42;
 }
+
+
+body:has(.ad-page) {
+  background: #eef1f0;
+}
+
+.ad-page h1,
+.ad-page h2,
+.ad-page h3 {
+  font-family: var(--heading, inherit);
+  letter-spacing: -0.01em;
+}
+
+/* Modern operations workspace */
+.ad-page { max-width: 1180px; padding-top: 40px; color: #102b2d; }
+.ad-header { padding: 20px 22px; border: 1px solid #dce8e3; border-radius: 20px; background: #fff; box-shadow: 0 10px 30px rgba(16,43,45,.06); }
+.ad-tabs { border: 1px solid #dce8e3; background: #f5f8f7; }
+.ad-tabs-indicator { background: #087f78; box-shadow: 0 5px 14px rgba(8,127,120,.22); }
+.ad-card { border-color: #dce8e3; border-radius: 18px; box-shadow: 0 10px 30px rgba(16,43,45,.06); }
+.ad-stat-value { color: #04554f; font-size: 32px; }
+.ad-btn { border-radius: 12px; }

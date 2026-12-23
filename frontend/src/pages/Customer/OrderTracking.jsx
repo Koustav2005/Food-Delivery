@@ -11,6 +11,7 @@ export default function OrderTracking() {
   const [restaurant, setRestaurant] = useState(null)
   const [address, setAddress] = useState(null)
   const [driverPos, setDriverPos] = useState(null)
+  const [otp, setOtp] = useState(null)
   const [loading, setLoading] = useState(true)
 
   const load = async () => {
@@ -21,10 +22,12 @@ export default function OrderTracking() {
     }
     setOrder(data)
 
-    const [{ data: r }, { data: a }] = await Promise.all([
+    const [{ data: r }, { data: a }, { data: o }] = await Promise.all([
       supabase.from('restaurants').select('name, address_line, city, lat, lng').eq('id', data.restaurant_id).single(),
       supabase.from('customer_addresses').select('address_line, city, lat, lng').eq('id', data.delivery_address_id).single(),
+      supabase.from('order_delivery_otps').select('otp').eq('order_id', data.id).maybeSingle(),
     ])
+    setOtp(o?.otp ?? null)
     setRestaurant(r)
     setAddress(a)
 
@@ -104,6 +107,16 @@ export default function OrderTracking() {
               <span className="cd-step-label">{STATUS_LABELS[step]}</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {otp && !failed && ['DRIVER_ASSIGNED', 'PICKED_UP'].includes(order.status) && (
+        <div className="cd-card cd-otp-card">
+          <span className="cd-otp-label">Delivery code</span>
+          <strong className="cd-otp-code" aria-label={`Delivery code ${otp.split('').join(' ')}`}>
+            {otp}
+          </strong>
+          <p className="cd-hint">Share this with your delivery partner only when your food arrives.</p>
         </div>
       )}
 
