@@ -1,3 +1,5 @@
+import DeliveryNote from './DeliveryNote'
+import QuickMessages from './QuickMessages'
 import { useEffect, useState } from 'react'
 import { completeDelivery, getDriver, markPickedUp } from '../../lib/supabaseQueries'
 import { OTP_LENGTH, isCompleteOtp, sanitizeOtp } from '../../lib/otp'
@@ -31,7 +33,7 @@ function useOwnPosition(driverId) {
   return position
 }
 
-export default function ActiveDelivery({ order, onUpdated }) {
+export default function ActiveDelivery({ order, onUpdated, onDelivered }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [otp, setOtp] = useState('')
@@ -77,6 +79,7 @@ export default function ActiveDelivery({ order, onUpdated }) {
       )
       return
     }
+    onDelivered({ earning, tip: Number(order.tip ?? 0) })
     onUpdated()
   }
 
@@ -110,7 +113,7 @@ export default function ActiveDelivery({ order, onUpdated }) {
             </span>
           </p>
           {pickedUp && order.delivery_instructions && (
-            <p className="m-0 mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">{order.delivery_instructions}</p>
+            <DeliveryNote order={order} />
           )}
           <div className="mt-3 flex gap-2">
             {pickedUp && order.customer?.phone && (
@@ -124,6 +127,7 @@ export default function ActiveDelivery({ order, onUpdated }) {
               </a>
             )}
           </div>
+          {pickedUp && <QuickMessages orderId={order.id} />}
         </div>
 
         <div className={card}>

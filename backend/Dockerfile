@@ -1,8 +1,11 @@
-FROM node:24-alpine
-ENV NODE_ENV=production PORT=4000
+# Debian, not Alpine: the OCR model's runtime needs glibc.
+FROM node:24-slim
+# Only the CPU runtime is used; skip the large GPU downloads.
+ENV NODE_ENV=production PORT=4000 ONNXRUNTIME_NODE_INSTALL=skip ORT_DISABLE_TELEMETRY=1
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force \
+  && rm -rf node_modules/onnxruntime-node/bin/napi-v*/win32 node_modules/onnxruntime-node/bin/napi-v*/darwin
 COPY src ./src
 USER node
 EXPOSE 4000

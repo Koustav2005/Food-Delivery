@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../../utils/supabase'
 import { socket } from '../../realtime/socket'
+import RiderMessages from './RiderMessages'
+import ArrivedSheet from './ArrivedSheet'
 import LiveMap from '../../shared/LiveMap'
 import { STATUS_LABELS, isTerminal } from '../../shared/orderStatus'
 import { deliveryEta, hasArrived } from '../../lib/tripEta'
@@ -141,6 +143,8 @@ export default function OrderTracking() {
         ← Order history
       </Link>
 
+      {delivered && <ArrivedSheet key={order.id} order={order} restaurantName={restaurant?.name} />}
+
       <header className={`ot-banner ${failed ? 'ot-banner-failed' : ''}`} aria-live="polite">
         <p>{restaurant?.name}</p>
         <h1>
@@ -175,6 +179,8 @@ export default function OrderTracking() {
               {rider?.phone && <a className="ot-call" href={`tel:${rider.phone}`}>Call</a>}
             </section>
           )}
+
+          {onRoad && <RiderMessages orderId={id} name={rider?.full_name} />}
 
           {otp && onRoad && (
             <section className="cd-card ot-otp">

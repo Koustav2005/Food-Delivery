@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import FoodArt from '../../shared/FoodArt'
+import PickedForYou from './PickedForYou'
 import { supabase } from '../../utils/supabase'
 import {
   FILTERS,
@@ -119,6 +120,8 @@ export default function RestaurantList({ user }) {
           <FoodArt name="pizza" />
         </span>
       </section>
+
+      {user && !query && <PickedForYou />}
 
       {cuisines.length > 0 && (
         <section aria-label="Cuisines">

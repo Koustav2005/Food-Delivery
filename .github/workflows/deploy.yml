@@ -17,7 +17,7 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci && npx eslint . && npx vitest run
         working-directory: frontend
-      - run: npm ci && node --check src/server.js && node --check src/assignment.js && node --check src/tracking.js
+      - run: npm ci && node --check src/server.js && node --check src/assignment.js && node --check src/tracking.js && npm test
         working-directory: backend
 
   deploy:

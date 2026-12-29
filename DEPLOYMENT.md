@@ -20,8 +20,11 @@
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | root `.env`; GitHub variables | No, they are in the JavaScript |
 | `PUBLIC_ORIGIN` | root `.env`; GitHub variable; no trailing slash | No |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | `backend/.env`; server `/opt/tiffin/backend.env` | **Yes** |
+| `OPENROUTER_API_KEY` (optional), `OPENROUTER_MODEL` | `backend/.env`; server `/opt/tiffin/backend.env` | **Yes** |
 
 The server secrets are never in an image, in git or in GitHub.
+
+To switch on AI on an existing server, add `OPENROUTER_API_KEY=...` with `sudo nano /opt/tiffin/backend.env`, then deploy the current tag again.
 
 ## Run locally
 

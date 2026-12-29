@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getDriverPayouts } from '../../lib/supabaseQueries'
+import { dailyEarnings } from '../../lib/driverGoal'
 import { IconWallet } from './icons'
 
 const STATUS_STYLES = {
@@ -14,14 +15,19 @@ export default function DriverEarnings({ driver }) {
 
   useEffect(() => {
     let active = true
-    getDriverPayouts(driver.id).then(({ data }) => {
-      if (active) {
-        setPayouts(data ?? [])
+    const load = () =>
+      getDriverPayouts(driver.id).then(({ data }) => {
+        if (!active) return
+        // Keep what is on screen if a refresh fails.
+        if (data) setPayouts(data)
         setLoading(false)
-      }
-    })
+      })
+    load()
+    // A new payout turns from pending to paid while this page is open.
+    const polling = setInterval(load, 3000)
     return () => {
       active = false
+      clearInterval(polling)
     }
   }, [driver.id])
 
@@ -34,15 +40,35 @@ export default function DriverEarnings({ driver }) {
     { pending: 0, paid: 0 },
   )
 
+  const week = dailyEarnings(payouts)
+  const weekTotal = week.reduce((sum, day) => sum + day.amount, 0)
+  const best = Math.max(1, ...week.map((day) => day.amount))
+
   return (
     <div className="dp-rise-in flex flex-col gap-4 pt-4">
+      <section className="dp-card" aria-label="Last 7 days">
+        <p className="text-sm text-slate-500">Last 7 days</p>
+        <p className="dp-money">₹{weekTotal.toFixed(0)}</p>
+        <ol className="dp-bars">
+          {week.map((day, i) => (
+            <li key={day.date.getTime()} className={i === week.length - 1 ? 'is-today' : ''}>
+              <span className="dp-bar-value">{day.amount > 0 ? `₹${day.amount.toFixed(0)}` : ''}</span>
+              <span className="dp-bar-track">
+                <span style={{ height: `${(day.amount / best) * 100}%` }} />
+              </span>
+              <span>{i === week.length - 1 ? 'Today' : day.date.toLocaleDateString([], { weekday: 'short' })}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-amber-700 p-4 text-white">
-          <p className="text-xs font-semibold uppercase tracking-wide text-white/80">Pending</p>
+        <div className="dp-tile bg-amber-100 text-amber-900">
+          <p className="text-sm font-semibold">Pending</p>
           <p className="mt-1 text-2xl font-extrabold">₹{totals.pending.toFixed(2)}</p>
         </div>
-        <div className="rounded-xl bg-emerald-700 p-4 text-white">
-          <p className="text-xs font-semibold uppercase tracking-wide text-white/80">Paid out</p>
+        <div className="dp-tile bg-emerald-100 text-emerald-900">
+          <p className="text-sm font-semibold">Paid out</p>
           <p className="mt-1 text-2xl font-extrabold">₹{totals.paid.toFixed(2)}</p>
         </div>
       </div>
@@ -59,7 +85,7 @@ export default function DriverEarnings({ driver }) {
         ) : payouts.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">No payouts yet.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-slate-100">
+          <ul className="mt-2 list-none divide-y divide-slate-100 p-0">
             {payouts.map((payout) => (
               <li key={payout.id} className="flex items-center justify-between py-3">
                 <div>

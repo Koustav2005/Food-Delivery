@@ -654,7 +654,7 @@ button {
 }
 .rd-menu-list li {
   display: grid;
-  grid-template-columns: auto 1fr auto auto auto;
+  grid-template-columns: auto 1fr repeat(5, auto);
   align-items: center;
   gap: 14px;
   font-size: 14px;
@@ -780,6 +780,7 @@ button {
 .rd-menu-list li { flex-wrap: wrap; }
 .rd-order-options { color: #6b7280; }
 .rd-options-editor {
+  grid-column: 1 / -1;
   flex-basis: 100%;
   background: #f9fafb;
   border-radius: 10px;

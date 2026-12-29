@@ -1,0 +1,48 @@
+/* Shared by the AI features in the customer and restaurant portals. */
+.ai-fab { position: fixed; right: 16px; bottom: 84px; z-index: 40; display: flex; align-items: center; gap: 8px; padding: 12px 18px; border: 0; border-radius: 999px; background: var(--pine); color: #fff; font: 700 14px var(--sans); cursor: pointer; box-shadow: 0 10px 28px rgba(20, 36, 29, 0.3); }
+.ai-panel { position: fixed; right: 12px; bottom: 12px; z-index: 50; display: flex; flex-direction: column; width: min(390px, calc(100vw - 24px)); height: min(560px, calc(100vh - 24px)); border-radius: 22px; overflow: hidden; background: #fff; text-align: left; box-shadow: 0 24px 60px rgba(20, 36, 29, 0.28); }
+.ai-panel header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--pine); color: #fff; font-weight: 700; }
+.ai-panel header button { border: 0; background: none; color: #fff; font-size: 22px; cursor: pointer; }
+.ai-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; font-size: 14px; }
+.ai-msg { max-width: 85%; padding: 9px 13px; border-radius: 16px; background: #f1f3ec; color: var(--ink-strong); white-space: pre-wrap; }
+.ai-msg.me { align-self: flex-end; background: var(--brand); color: #fff; }
+.ai-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-btn { padding: 8px 14px; border: 1px solid #dde2d8; border-radius: 999px; background: #fff; color: var(--ink-strong); font: 600 13px var(--sans); cursor: pointer; }
+.ai-btn.primary { border-color: var(--brand); background: var(--brand); color: #fff; }
+.ai-btn:disabled { opacity: 0.55; cursor: default; }
+.ai-ask { display: flex; gap: 8px; padding: 10px; border-top: 1px solid #ebeee7; }
+.ai-ask input { flex: 1; min-width: 0; padding: 10px 14px; border: 1px solid #dde2d8; border-radius: 999px; font: 14px var(--sans); }
+.ai-pick { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid #ebeee7; border-radius: 14px; color: var(--ink-strong); text-decoration: none; background: #fff; }
+.ai-pick > :first-child { width: 48px; height: 48px; flex: none; border-radius: 10px; overflow: hidden; }
+.ai-pick strong { display: block; font-size: 13.5px; }
+.ai-pick small { display: block; font-size: 12px; color: #5d6a63; }
+.ai-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 260px); gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.ai-note { margin: 0; padding: 12px 16px; border-radius: 14px; background: var(--brand-soft); color: var(--ink-strong); font-size: 14px; text-align: left; }
+.ai-note b { display: block; font-size: 12px; color: var(--brand-deep); }
+.ai-error { margin: 6px 0 0; font-size: 13px; color: #b3261e; }
+.ai-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ai-diet { margin: 16px 0 8px; font-size: 15px; }
+.ai-diet.veg { color: #1a7f37; }
+.ai-diet.nonveg { color: #a3341f; }
+.ai-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.ai-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid #ebeee7; border-radius: 16px; background: #fff; text-align: left; }
+.ai-card.off { opacity: 0.55; }
+.ai-card-photo { height: 120px; border-radius: 10px; overflow: hidden; }
+.ai-card-photo > * { width: 100%; height: 100%; object-fit: cover; }
+.ai-card input:not([type='checkbox']) { width: 100%; min-width: 0; box-sizing: border-box; padding: 6px 8px; border: 1px solid #dde2d8; border-radius: 8px; font: 14px var(--sans); }
+.ai-card .ai-card-name { font-weight: 700; }
+.ai-card-price { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.ai-card-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
+.ai-card-actions button { border: 0; background: none; padding: 0; color: var(--brand-deep); font: 600 12px var(--sans); cursor: pointer; }
+.ai-card small { font-size: 12px; color: #5d6a63; }
+.ai-list { margin: 8px 0 0; padding-left: 18px; font-size: 14px; color: var(--ink-strong); }
+.ai-list li { margin-bottom: 6px; }
+.ai-card textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #dde2d8; border-radius: 8px; font: 12px var(--sans); resize: vertical; }
+.ai-issue { display: block; color: #8a5300 !important; }
+.ai-ask-veg { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-radius: 10px; background: #fff4d6; font-size: 12px; }
+.ai-ask-veg span { flex-basis: 100%; font-weight: 600; }
+.ai-option { display: flex; flex: none; flex-direction: column; gap: 6px; padding: 10px; border-radius: 16px; background: #f1f3ec; }
+.ai-option h3 { display: flex; justify-content: space-between; gap: 10px; margin: 0; font: 700 14px var(--sans); color: var(--ink-strong); }
+.ai-option > small { font-size: 12px; color: #5d6a63; }
+.ai-view-cart { text-align: center; text-decoration: none; }
+.ai-option > small { line-height: 1.4; }

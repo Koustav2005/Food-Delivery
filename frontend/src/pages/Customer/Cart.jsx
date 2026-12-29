@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { describeOptions } from '../../lib/cartOptions'
 import { useCart } from './CartContext'
 import FoodArt from '../../shared/FoodArt'
+import { GoesWellWith } from './Suggestions'
 
 export default function Cart() {
   const { items, restaurantName, setQuantity, subtotal, clear } = useCart()
@@ -68,6 +69,8 @@ export default function Cart() {
           Clear cart
         </button>
       </div>
+
+      <GoesWellWith items={items} />
 
       <button type="button" className="cd-cart-fab" onClick={() => navigate('/checkout')}>
         <span>₹{subtotal.toFixed(0)}</span>

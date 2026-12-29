@@ -3,26 +3,12 @@ import { supabase } from '../../utils/supabase'
 import { IconStore, IconFileText, IconMapPin, IconCheck } from '../Auth/icons'
 import './RestaurantDashboard.css'
 import FoodArt from '../../shared/FoodArt'
+import Analytics from './Analytics'
+import { ItemHelpers, MenuScan } from './MenuAi'
+import ItemEditor from './ItemEditor'
+import { uploadPartnerImage } from '../../lib/uploadImage'
 
-const TABS = ['orders', 'menu', 'settings']
-const IMAGE_BUCKET = 'food-images'
-
-async function uploadPartnerImage(file, userId, folder) {
-  if (!file) return { url: null, error: null }
-  if (!file.type.startsWith('image/')) return { url: null, error: new Error('Choose an image file.') }
-  if (file.size > 5 * 1024 * 1024) return { url: null, error: new Error('Images must be smaller than 5 MB.') }
-
-  const extension = file.name.split('.').pop()?.toLowerCase() || 'jpg'
-  const path = `${userId}/${folder}/${crypto.randomUUID()}.${extension}`
-  const { error: uploadError } = await supabase.storage.from(IMAGE_BUCKET).upload(path, file, {
-    cacheControl: '31536000',
-    contentType: file.type,
-    upsert: false,
-  })
-  if (uploadError) return { url: null, error: uploadError }
-  const { data } = supabase.storage.from(IMAGE_BUCKET).getPublicUrl(path)
-  return { url: data.publicUrl, error: null }
-}
+const TABS = ['orders', 'analytics', 'menu', 'settings']
 
 const STATUS_ACTIONS = {
   PLACED: [
@@ -167,6 +153,7 @@ export default function RestaurantDashboard({ user }) {
       </nav>
 
       {tab === 'orders' && <OrdersTab restaurant={restaurant} />}
+      {tab === 'analytics' && <Analytics restaurant={restaurant} />}
       {tab === 'menu' && <MenuTab restaurant={restaurant} />}
       {tab === 'settings' && <SettingsTab restaurant={restaurant} onUpdated={setRestaurant} />}
     </div>
@@ -499,7 +486,7 @@ function MenuTab({ restaurant }) {
   const [categories, setCategories] = useState([])
   const [items, setItems] = useState([])
   const [newCategory, setNewCategory] = useState('')
-  const [form, setForm] = useState({ name: '', price: '', categoryId: '', isVeg: true, imageFile: null })
+  const [form, setForm] = useState({ name: '', price: '', categoryId: '', isVeg: true, imageFile: null, description: '' })
   const [savingImage, setSavingImage] = useState(false)
   const [imageError, setImageError] = useState('')
 
@@ -552,14 +539,21 @@ function MenuTab({ restaurant }) {
       name: form.name,
       price: Number(form.price),
       is_veg: form.isVeg,
-      image_url: url,
+      image_url: url || form.imageUrl || null,
+      description: form.description.trim() || null,
     })
     setSavingImage(false)
     if (insertError) {
       setImageError(insertError.message)
       return
     }
-    setForm({ name: '', price: '', categoryId: '', isVeg: true, imageFile: null })
+    setForm({ name: '', price: '', categoryId: '', isVeg: true, imageFile: null, description: '', imageUrl: '' })
+    load()
+  }
+
+  const renameCategory = async (category, name) => {
+    if (!name.trim() || name.trim() === category.name) return
+    await supabase.from('menu_categories').update({ name: name.trim() }).eq('id', category.id)
     load()
   }
 
@@ -593,7 +587,18 @@ function MenuTab({ restaurant }) {
         <div className="rd-chip-row">
           {categories.map((c) => (
             <span key={c.id} className="rd-chip">
-              {c.name}
+              <input
+                aria-label={`Rename ${c.name}`}
+                title="Click to rename"
+                defaultValue={c.name}
+                size={Math.max(4, c.name.length)}
+                style={{ border: 0, background: 'transparent', font: 'inherit', color: 'inherit', padding: 0 }}
+                onBlur={(e) => {
+                  if (!e.target.value.trim()) e.target.value = c.name
+                  renameCategory(c, e.target.value)
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+              />
               <button type="button" onClick={() => deleteCategory(c.id)}>
                 ×
               </button>
@@ -601,6 +606,8 @@ function MenuTab({ restaurant }) {
           ))}
         </div>
       </div>
+
+      <MenuScan restaurant={restaurant} categories={categories} items={items} onAdded={load} />
 
       <div className="rd-card">
         <h2>Add menu item</h2>
@@ -647,6 +654,7 @@ function MenuTab({ restaurant }) {
             <small>{form.imageFile ? form.imageFile.name : 'JPG, PNG or WebP · max 5 MB'}</small>
           </label>
           {imageError && <p className="rd-error">{imageError}</p>}
+          <ItemHelpers form={form} setForm={setForm} categories={categories} />
           <button type="submit" className="rd-btn rd-btn-primary" disabled={savingImage}>
             {savingImage ? 'Uploading…' : 'Add item'}
           </button>
@@ -654,17 +662,18 @@ function MenuTab({ restaurant }) {
       </div>
 
       {categories.map((c) => (
-        <MenuList key={c.id} title={c.name} items={itemsFor(c.id)} onToggle={toggleAvailable} onDelete={deleteItem} />
+        <MenuList key={c.id} title={c.name} items={itemsFor(c.id)} onToggle={toggleAvailable} onDelete={deleteItem} categories={categories} restaurant={restaurant} onSaved={load} />
       ))}
       {uncategorized.length > 0 && (
-        <MenuList title="Uncategorized" items={uncategorized} onToggle={toggleAvailable} onDelete={deleteItem} />
+        <MenuList title="Uncategorized" items={uncategorized} onToggle={toggleAvailable} onDelete={deleteItem} categories={categories} restaurant={restaurant} onSaved={load} />
       )}
     </div>
   )
 }
 
-function MenuList({ title, items, onToggle, onDelete }) {
+function MenuList({ title, items, onToggle, onDelete, categories, restaurant, onSaved }) {
   const [editingId, setEditingId] = useState(null)
+  const [changingId, setChangingId] = useState(null)
   if (items.length === 0) return null
   return (
     <div className="rd-card">
@@ -691,6 +700,13 @@ function MenuList({ title, items, onToggle, onDelete }) {
             <button
               type="button"
               className="rd-btn rd-btn-sm"
+              onClick={() => setChangingId(changingId === item.id ? null : item.id)}
+            >
+              {changingId === item.id ? 'Close' : 'Edit'}
+            </button>
+            <button
+              type="button"
+              className="rd-btn rd-btn-sm"
               onClick={() => setEditingId(editingId === item.id ? null : item.id)}
             >
               {editingId === item.id ? 'Close' : 'Customise'}
@@ -698,6 +714,18 @@ function MenuList({ title, items, onToggle, onDelete }) {
             <button type="button" className="rd-btn rd-btn-danger rd-btn-sm" onClick={() => onDelete(item.id)}>
               Delete
             </button>
+            {changingId === item.id && (
+              <ItemEditor
+                item={item}
+                categories={categories}
+                restaurant={restaurant}
+                onCancel={() => setChangingId(null)}
+                onSaved={() => {
+                  setChangingId(null)
+                  onSaved()
+                }}
+              />
+            )}
             {editingId === item.id && <OptionsEditor item={item} />}
           </li>
         ))}

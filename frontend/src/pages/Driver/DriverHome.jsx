@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getDriverPayouts, getOpenSession, goOffline, goOnline } from '../../lib/supabaseQueries'
 import { unlockOfferAlerts } from '../../lib/offerAlert'
 import IncomingOffer from './IncomingOffer'
 import ActiveDelivery from './ActiveDelivery'
-import { IconBell, IconPackage } from './icons'
+import DriverInsights from './DriverInsights'
+import DailyGoal from './DailyGoal'
+import DeliveredSheet from './DeliveredSheet'
+import { IconBike, IconPackage } from './icons'
 
 export default function DriverHome({ driver, onDriverChange, dispatch }) {
   const [sessionId, setSessionId] = useState(null)
@@ -11,6 +14,9 @@ export default function DriverHome({ driver, onDriverChange, dispatch }) {
   const [toggleError, setToggleError] = useState('')
 
   const [today, setToday] = useState({ earned: 0, trips: 0 })
+  const [payouts, setPayouts] = useState(null)
+  const [delivered, setDelivered] = useState(null)
+  const closeDelivered = useCallback(() => setDelivered(null), [])
   const { activeOrder, offer: visibleOffer, loading, refreshActiveOrder, settleOffer } = dispatch
   const isOnline = driver.is_online
 
@@ -30,6 +36,7 @@ export default function DriverHome({ driver, onDriverChange, dispatch }) {
     getDriverPayouts(driver.id).then(({ data }) => {
       const midnight = new Date().setHours(0, 0, 0, 0)
       const rows = (data ?? []).filter((p) => Date.parse(p.created_at) >= midnight)
+      if (active) setPayouts(data ?? [])
       if (active) setToday({ earned: rows.reduce((sum, p) => sum + Number(p.amount), 0), trips: rows.length })
     })
     return () => {
@@ -66,16 +73,25 @@ export default function DriverHome({ driver, onDriverChange, dispatch }) {
   }
 
   // A delivery takes over the screen, like other partner apps.
-  if (activeOrder) return <ActiveDelivery key={activeOrder.id} order={activeOrder} onUpdated={refreshActiveOrder} />
+  if (activeOrder) return <ActiveDelivery key={activeOrder.id} order={activeOrder} onUpdated={refreshActiveOrder} onDelivered={setDelivered} />
 
   return (
     <div className="flex flex-col gap-4 pt-4">
-      <div className="flex items-center justify-between gap-4 rounded-2xl bg-white p-5 shadow-lg">
+      {/* A new offer is on a timer, so it takes priority over the celebration. */}
+      {delivered && !visibleOffer && (
+        <DeliveredSheet
+          {...delivered}
+          name={driver.full_name?.trim().split(' ')[0]}
+          trips={today.trips}
+          today={today.earned}
+          onClose={closeDelivered}
+        />
+      )}
+
+      <div className={`dp-duty ${isOnline ? 'is-online' : ''}`}>
         <div>
-          <h2 className="text-xl font-bold">{isOnline ? "You're online" : "You're offline"}</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            {isOnline ? 'New delivery offers will pop up here.' : 'Go online to start receiving offers.'}
-          </p>
+          <h2>{isOnline ? "You're online" : "You're offline"}</h2>
+          <p>{isOnline ? 'New delivery offers will pop up here.' : 'Go online to start receiving offers.'}</p>
         </div>
         <button
           type="button"
@@ -96,16 +112,9 @@ export default function DriverHome({ driver, onDriverChange, dispatch }) {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-white p-4 shadow-lg">
-          <p className="text-2xl font-extrabold text-emerald-700">₹{today.earned.toFixed(0)}</p>
-          <p className="text-sm text-slate-500">Earned today</p>
-        </div>
-        <div className="rounded-2xl bg-white p-4 shadow-lg">
-          <p className="text-2xl font-extrabold">{today.trips}</p>
-          <p className="text-sm text-slate-500">Deliveries today</p>
-        </div>
-      </div>
+      {!visibleOffer && payouts && <DailyGoal driverId={driver.id} payouts={payouts} />}
+
+      {!visibleOffer && <DriverInsights />}
 
       {loading ? (
         <div className="flex justify-center py-10">
@@ -114,9 +123,9 @@ export default function DriverHome({ driver, onDriverChange, dispatch }) {
       ) : visibleOffer ? (
         <IncomingOffer key={`${visibleOffer.id}-${visibleOffer.offered_at}`} offer={visibleOffer} onSettled={settleOffer} />
       ) : (
-        <div className="flex flex-col items-center gap-4 rounded-2xl bg-white px-6 py-10 text-center shadow-lg">
+        <div className="dp-wait-card">
           <div className={`dp-waiting ${isOnline ? 'is-live' : ''}`}>
-            {isOnline ? <IconBell width={34} height={34} /> : <IconPackage width={34} height={34} />}
+            {isOnline ? <IconBike width={38} height={38} /> : <IconPackage width={38} height={38} />}
           </div>
           <div>
             <h3 className="text-lg font-bold">{isOnline ? 'Looking for orders nearby' : 'You are taking a break'}</h3>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { lineIdFor, unitPriceFor } from '../../lib/cartOptions'
+import ReplaceCartDialog from './ReplaceCartDialog'
 
 const CartContext = createContext(null)
 const STORAGE_KEY = 'tiffin-cart'
@@ -34,42 +35,43 @@ export function CartProvider({ children }) {
     }
   }, [cart])
 
-  // `selection` is the customer's picked options (see lib/cartOptions.js).
-  // Same item + same options merges into one line; different options = new line.
-  const addItem = (restaurant, menuItem, selection = []) => {
+  // Set while the customer is being asked about replacing their cart.
+  const [asking, setAsking] = useState(null)
+
+  // Adds dishes from one restaurant: [{ menuItem, quantity, selection }].
+  // Resolves to false if the customer keeps another restaurant's cart.
+  const addMany = async (restaurant, lines) => {
+    if (cart.restaurantId && cart.restaurantId !== restaurant.id && cart.items.length > 0) {
+      const replace = await new Promise((resolve) => setAsking({ to: restaurant.name, resolve }))
+      setAsking(null)
+      if (!replace) return false
+    }
     setCart((prev) => {
-      const switchingRestaurant = prev.restaurantId && prev.restaurantId !== restaurant.id && prev.items.length > 0
-      if (switchingRestaurant) {
-        const confirmed = window.confirm(
-          `Your cart has items from ${prev.restaurantName}. Start a new cart for ${restaurant.name}?`,
-        )
-        if (!confirmed) return prev
+      const items = prev.restaurantId === restaurant.id ? [...prev.items] : []
+      // `selection` is the picked options (see lib/cartOptions.js). Same item
+      // and options merge into one line; different options make a new line.
+      for (const { menuItem, quantity, selection } of lines) {
+        const lineId = lineIdFor(menuItem.id, selection)
+        const at = items.findIndex((i) => i.lineId === lineId)
+        if (at >= 0) items[at] = { ...items[at], quantity: items[at].quantity + quantity }
+        else {
+          items.push({
+            lineId,
+            menuItemId: menuItem.id,
+            name: menuItem.name,
+            price: unitPriceFor(menuItem.price, selection),
+            options: selection,
+            isVeg: menuItem.is_veg,
+            quantity,
+          })
+        }
       }
-
-      const base = switchingRestaurant || !prev.restaurantId
-        ? { restaurantId: restaurant.id, restaurantName: restaurant.name, items: [] }
-        : prev
-
-      const lineId = lineIdFor(menuItem.id, selection)
-      const existing = base.items.find((i) => i.lineId === lineId)
-      const items = existing
-        ? base.items.map((i) => (i.lineId === lineId ? { ...i, quantity: i.quantity + 1 } : i))
-        : [
-            ...base.items,
-            {
-              lineId,
-              menuItemId: menuItem.id,
-              name: menuItem.name,
-              price: unitPriceFor(menuItem.price, selection),
-              options: selection,
-              isVeg: menuItem.is_veg,
-              quantity: 1,
-            },
-          ]
-
-      return { ...base, items }
+      return { restaurantId: restaurant.id, restaurantName: restaurant.name, items }
     })
+    return true
   }
+
+  const addItem = (restaurant, menuItem, selection = []) => addMany(restaurant, [{ menuItem, quantity: 1, selection }])
 
   const removeItem = (lineId) => {
     setCart((prev) => ({ ...prev, items: prev.items.filter((i) => i.lineId !== lineId) }))
@@ -93,6 +95,7 @@ export function CartProvider({ children }) {
   const value = {
     ...cart,
     addItem,
+    addMany,
     removeItem,
     setQuantity,
     clear,
@@ -100,7 +103,20 @@ export function CartProvider({ children }) {
     itemCount,
   }
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>
+  return (
+    <CartContext.Provider value={value}>
+      {children}
+      {asking && (
+        <ReplaceCartDialog
+          from={cart.restaurantName}
+          to={asking.to}
+          count={itemCount}
+          onKeep={() => asking.resolve(false)}
+          onReplace={() => asking.resolve(true)}
+        />
+      )}
+    </CartContext.Provider>
+  )
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- Provider and its hook belong together, same pattern would apply to any React Context.

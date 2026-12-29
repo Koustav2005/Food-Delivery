@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../utils/supabase'
 import { toSelection, validateSelection } from '../../lib/cartOptions'
 import { bestsellerIds } from '../../lib/restaurantDiscovery'
 import { useCart } from './CartContext'
 import FoodArt from '../../shared/FoodArt'
+import { RestaurantInsight } from './Suggestions'
+import DishSheet from './DishSheet'
 
 export default function RestaurantMenu() {
   const { id } = useParams()
@@ -16,6 +18,9 @@ export default function RestaurantMenu() {
   const [menuItems, setMenuItems] = useState([])
   const [optionGroups, setOptionGroups] = useState({})
   const [customizing, setCustomizing] = useState(null)
+  // A link such as ?dish=<id> arrives with that dish already open.
+  const [search] = useSearchParams()
+  const [openedId, setOpenedId] = useState(() => search.get('dish'))
   const [bestsellers, setBestsellers] = useState(() => new Set())
   const [loading, setLoading] = useState(true)
   const [vegOnly, setVegOnly] = useState(false)
@@ -85,6 +90,7 @@ export default function RestaurantMenu() {
     const last = lines[lines.length - 1]
     if (last) setQuantity(last.lineId, last.quantity - 1)
   }
+  const opened = menuItems.find((m) => m.id === openedId)
   const shown = vegOnly ? menuItems.filter((m) => m.is_veg) : menuItems
   const itemsFor = (categoryId) => shown.filter((m) => m.category_id === categoryId)
   const uncategorized = shown.filter((m) => !m.category_id)
@@ -112,6 +118,8 @@ export default function RestaurantMenu() {
           </span>
         </div>
       </div>
+
+      <RestaurantInsight restaurantId={id} />
 
       <div className="cd-menu-tools">
         <button type="button" className={`cd-filter-chip ${vegOnly ? 'active' : ''}`} aria-pressed={vegOnly} onClick={() => setVegOnly(!vegOnly)}>
@@ -142,6 +150,7 @@ export default function RestaurantMenu() {
           bestsellers={bestsellers}
           onAdd={onAdd}
           onRemoveOne={onRemoveOne}
+          onOpen={setOpenedId}
         />
       ))}
       {uncategorized.length > 0 && (
@@ -153,6 +162,23 @@ export default function RestaurantMenu() {
           bestsellers={bestsellers}
           onAdd={onAdd}
           onRemoveOne={onRemoveOne}
+          onOpen={setOpenedId}
+        />
+      )}
+
+      {opened && (
+        <DishSheet
+          item={opened}
+          qty={qtyFor(opened.id)}
+          bestseller={bestsellers.has(opened.id)}
+          customisable={optionGroups[opened.id]?.length > 0}
+          onAdd={() => {
+            // Choices such as size open their own sheet.
+            if (optionGroups[opened.id]?.length) setOpenedId(null)
+            onAdd(opened)
+          }}
+          onRemoveOne={() => onRemoveOne(opened)}
+          onClose={() => setOpenedId(null)}
         />
       )}
 
@@ -180,7 +206,7 @@ export default function RestaurantMenu() {
   )
 }
 
-function MenuSection({ anchor, title, items, qtyFor, optionGroups, bestsellers, onAdd, onRemoveOne }) {
+function MenuSection({ anchor, title, items, qtyFor, optionGroups, bestsellers, onAdd, onRemoveOne, onOpen }) {
   if (items.length === 0) return null
   return (
     <div className="cd-menu-section" id={anchor}>
@@ -189,11 +215,16 @@ function MenuSection({ anchor, title, items, qtyFor, optionGroups, bestsellers, 
         {items.map((item) => {
           const qty = qtyFor(item.id)
           return (
-            <li key={item.id} className={!item.is_available ? 'unavailable' : ''}>
+            // Tapping anywhere on the dish opens it, except on its add buttons.
+            <li
+              key={item.id}
+              className={`opens ${!item.is_available ? 'unavailable' : ''}`}
+              onClick={(e) => !e.target.closest('.cd-item-action') && onOpen(item.id)}
+            >
               <div className="cd-menu-item-info">
                 <span className="cd-item-name">
                   <i className={`cd-veg-dot ${item.is_veg ? 'veg' : 'nonveg'}`} aria-hidden="true" />
-                  {item.name}
+                  <button type="button" className="cd-open-dish">{item.name}</button>
                   {bestsellers.has(item.id) && <span className="cd-bestseller">Bestseller</span>}
                 </span>
                 {item.description && <p>{item.description}</p>}

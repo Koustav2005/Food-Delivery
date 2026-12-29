@@ -6,6 +6,7 @@ import DriverProfile from './DriverProfile'
 import DriverEarnings from './DriverEarnings'
 import DriverHistory from './DriverHistory'
 import useDriverDispatch from './useDriverDispatch'
+import HeroScene from './HeroScene'
 import { IconHome, IconWallet, IconHistory, IconUserCircle, IconLogOut } from './icons'
 import './driver.css'
 
@@ -20,6 +21,10 @@ export default function DriverPortal({ user }) {
   const [driver, setDriver] = useState(null)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('home')
+  const [greeting] = useState(() => {
+    const hour = new Date().getHours()
+    return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  })
 
   // Lives here, not in DriverHome, so offers keep arriving on every tab.
   const dispatch = useDriverDispatch(driver)
@@ -58,42 +63,33 @@ export default function DriverPortal({ user }) {
   return (
     <div className="driver-portal min-h-screen bg-[#f9faf6] pb-28">
       {!onTrip && (
-      <header className="dp-hero rounded-b-3xl px-5 pb-8 pt-5 text-white">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-md bg-white/15 text-lg font-bold backdrop-blur">
-              {driver.full_name?.trim()?.[0]?.toUpperCase() ?? '?'}
-            </div>
-            <div>
-              <p className="text-xs font-medium text-white/80">{driver.vehicle_type ? `${driver.vehicle_type} partner` : 'Delivery partner'}</p>
-              <div className="flex items-center gap-2">
+        <header className="dp-hero px-5 pb-12 pt-5 text-white">
+          <HeroScene />
+          <div className="relative flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="dp-avatar">{driver.full_name?.trim()?.[0]?.toUpperCase() ?? '?'}</div>
+              <div>
+                <p className="text-sm text-white/80">{greeting}</p>
                 <h1 className="text-lg font-bold leading-tight">{driver.full_name}</h1>
-                <span className="relative flex h-2.5 w-2.5">
-                  {driver.is_online && (
-                    <span className="dp-online-dot absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
-                  )}
-                  <span
-                    className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-                      driver.is_online ? 'bg-emerald-400' : 'bg-white/40'
-                    }`}
-                  />
-                </span>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => supabase.auth.signOut()}
+              aria-label="Sign out"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+            >
+              <IconLogOut width={18} height={18} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => supabase.auth.signOut()}
-            aria-label="Sign out"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition hover:bg-white/25"
-          >
-            <IconLogOut width={18} height={18} />
-          </button>
-        </div>
-      </header>
+          <p className={`dp-status ${driver.is_online ? 'is-online' : ''}`}>
+            {driver.is_online ? 'On duty' : 'Off duty'}
+            {driver.vehicle_type ? `, ${driver.vehicle_type.toLowerCase()}` : ''}
+          </p>
+        </header>
       )}
 
-      <main className={`mx-auto max-w-2xl px-4 ${onTrip ? '' : '-mt-4'}`}>
+      <main className={`relative mx-auto max-w-2xl px-4 ${onTrip ? '' : '-mt-10'}`}>
         {tab !== 'home' && dispatch.offer && (
           <button
             type="button"
@@ -117,11 +113,11 @@ export default function DriverPortal({ user }) {
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-md px-2 py-2 text-[10px] font-semibold transition-all ${
+              className={`flex flex-1 flex-col items-center gap-0.5 rounded-2xl px-2 py-2 text-xs font-bold transition-colors ${
                 active ? 'bg-brand-600 text-white' : 'text-slate-400 hover:text-brand-600'
               }`}
             >
-              <Icon width={18} height={18} strokeWidth={active ? 2.1 : 1.8} />
+              <Icon width={21} height={21} strokeWidth={active ? 2.1 : 1.8} />
               {label}
             </button>
           )

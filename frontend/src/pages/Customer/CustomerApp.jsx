@@ -1,3 +1,4 @@
+import AiAssistant from './AiAssistant'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes } from 'react-router-dom'
 import { supabase } from '../../utils/supabase'
@@ -38,6 +39,7 @@ export default function CustomerApp({ user, isAdmin }) {
       <div className="cd-app">
         <TopNav isAdmin={isAdmin} deliverTo={deliverTo} />
         <main className="cd-main">
+          <AiAssistant />
           <Routes>
             <Route path="/" element={<RestaurantList user={user} />} />
             <Route path="/restaurant/:id" element={<RestaurantMenu />} />

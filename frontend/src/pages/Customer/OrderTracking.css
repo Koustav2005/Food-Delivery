@@ -73,3 +73,26 @@
 
 .ot-banner { background: linear-gradient(120deg, var(--pine), #1f7a55); }
 .ot-banner-failed { background: var(--ink-strong); }
+
+.ot-messages h2 { margin: 0 0 10px; font-size: 16px; }
+.ot-messages ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ot-messages li { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 4px 16px 16px 16px; background: var(--brand-soft); font-size: 14px; }
+.ot-messages li:first-child { font-weight: 700; }
+.ot-messages time { flex: none; color: var(--sub); font-size: 12px; font-weight: 400; }
+
+/* Celebration when the food arrives. */
+.ot-done-backdrop { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; background: rgba(20, 24, 22, 0.6); }
+.ot-done { display: flex; flex-direction: column; width: min(520px, 100%); height: 70vh; height: 70dvh; min-height: min(500px, 100dvh); overflow-y: auto; border-radius: 30px 30px 0 0; background: #fff; text-align: center; animation: ot-done-up 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.08); }
+.ot-scene { flex: 1 1 0; width: 100%; min-height: 180px; background: linear-gradient(#f2641f, #c73f07); }
+.ot-done-body { display: flex; flex-direction: column; gap: 10px; padding: 20px 24px calc(20px + env(safe-area-inset-bottom)); }
+.ot-done-body h2 { margin: 0; font: 800 26px/1.2 var(--heading); color: var(--ink-strong); }
+.ot-done-body p { margin: 0 0 8px; font-size: 15px; line-height: 1.5; color: var(--sub); }
+.ot-done-body .ot-done-rate, .ot-done-body .ot-done-close { display: block; width: 100%; box-sizing: border-box; padding: 14px; border: 1.5px solid var(--brand); border-radius: 14px; font: 800 16px var(--sans); text-align: center; text-decoration: none; cursor: pointer; }
+.ot-done-body .ot-done-rate { background: var(--brand); color: #fff; }
+.ot-done-body .ot-done-close { background: #fff; color: var(--brand-deep); }
+.ot-confetti { animation: ot-confetti 0.9s ease-out both; }
+.ot-steam { animation: ot-steam 2.4s ease-in-out infinite; }
+@keyframes ot-done-up { from { transform: translateY(100%); } }
+@keyframes ot-confetti { from { translate: 0 -50px; opacity: 0; } }
+@keyframes ot-steam { 50% { translate: 0 -6px; opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .ot-done, .ot-confetti, .ot-steam { animation: none; } }

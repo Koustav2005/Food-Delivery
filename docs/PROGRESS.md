@@ -105,3 +105,20 @@ The user applies migrations by hand. Unknown which are already applied: **ask be
 ## Docker and AWS (2026-12-29)
 
 Two containers (Nginx + Node) on EC2 via ECR; see `DEPLOYMENT.md`. Images built and run locally 2026-12-29 (healthy, routing, WebSockets, Supabase read, restart and crash recovery OK); signed-in flows not yet checked. Nothing created on AWS; CLI installed, not signed in. Local URL: http://localhost:8088 (8080 is taken on this PC). Next: add authentication to the backend API and sockets before public use.
+
+## Restaurant analytics (2026-12-29)
+
+New Analytics tab: `pages/Restaurant/Analytics*.jsx`, maths in `lib/restaurantAnalytics.js` (tested), hand-drawn SVG, no chart library. Sales = food subtotal of delivered orders. Checked with sample data only. Not yet committed or redeployed.
+
+## AI features (2026-12-29)
+
+OpenRouter (plain `fetch`, `openrouter/free` only, paid model IDs ignored, `backend/src/ai`, `routes/ai.js`), plus local models needing no key. User now wants OpenRouter (after Gemini, OpenAI, Groq and Claude). All `/ai` routes check the Supabase token, role and rate limit. Tested with a stand-in SDK and database; not yet with a real key or real data. Older `/orders` and `/offers` routes still have no sign-in check. Menu scan needs no key: PaddleOCR (`@gutenye/ocr-node`, backend image now `node:24-slim`), own small cleaning model (`menuModel.js`), veg rules that ask when unsure (`vegRules.js`), photo and description from Wikimedia/Openverse, reviewed as cards.
+
+## Dish sheet, driver extras and meal follow-ups (2026-12-29)
+
+Customer: dish detail sheet (`DishSheet.jsx`, `?dish=<id>` opens it), new "Picked for you" panel, replace-cart pop-up (`addItem`/`addMany` are now async). Meal planner keeps "other options" follow-ups. Driver: daily earnings goal (`lib/driverGoal.js`, stored on the device) and ready-made messages to the customer, shown on the tracking page (`routes/messages.js`, `POST`/`GET /orders/:id/messages`, signed-in; held in backend memory, so a restart clears them). `frontend/.env` now points to `localhost:4000`. Not committed; driver messages not yet tried signed in.
+
+Driver celebration sheet after a delivery (`DeliveredSheet.jsx`, original SVG in `DeliveryScene.jsx`); not yet tried in a real delivery.
+Customer arrival sheet on the tracking page (`ArrivedSheet.jsx`, `MealScene.jsx`), shown once, within 30 min of delivery.
+Driver portal restyle: skyline header (`HeroScene.jsx`), Today card with goal ring, 7-day chart on Earnings. History and Profile only got the new header and tab bar.
+Payouts turn PAID 5 s after delivery (`backend/src/payouts.js`, status only, no money moves; pending rows older than 10 min untouched). Needs the backend running.

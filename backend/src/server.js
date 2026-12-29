@@ -7,7 +7,10 @@ const { Server } = require('socket.io')
 
 const { createOrdersRouter } = require('./routes/orders')
 const { createOffersRouter } = require('./routes/offers')
+const { createAiRouter } = require('./routes/ai')
+const { createMessagesRouter } = require('./routes/messages')
 const { startDispatchLoop } = require('./assignment')
+const { startPayoutLoop } = require('./payouts')
 
 const app = express()
 const server = http.createServer(app)
@@ -30,11 +33,15 @@ const io = new Server(server, {
 })
 
 app.use(cors(corsOptions))
+// Photos arrive as base64, so the AI routes accept larger bodies than the rest.
+app.use('/ai', express.json({ limit: '3mb' }))
 app.use(express.json())
 
 app.get('/health', (_req, res) => res.json({ ok: true }))
 app.use('/orders', createOrdersRouter(io))
+app.use('/orders', createMessagesRouter(io))
 app.use('/offers', createOffersRouter(io))
+app.use('/ai', createAiRouter())
 
 io.on('connection', (socket) => {
   socket.on('join:driver', (driverId) => socket.join(`driver:${driverId}`))
@@ -54,6 +61,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 const port = process.env.PORT || 4000
 server.listen(port,'0.0.0.0',() => {
   console.log(`[server] listening on :${port}, accepting requests from ${frontendOrigins.join(', ')}`)
+  startPayoutLoop()
   // Give drivers' browsers a moment to reconnect and rejoin their
   // driver:<id> room after a restart before sending any offers.
   setTimeout(() => startDispatchLoop(io), 5000)
