@@ -3,7 +3,7 @@
 Single source of truth for what is done and what is left. Update this file at the end of every piece of work.
 Feature specs live in `SWIGGY_ZOMATO_FEATURES.md` (the 20-item plan) and `FEATURES_ROADMAP.md` (original roadmap, **partly stale**: Customer, Admin and Backend already exist).
 
-_Last updated: 2026-12-22 (after customer redesign)_
+_Last updated: 2026-12-28 (driver offer notification fix)_
 
 ## Done (items from the Swiggy/Zomato plan)
 
@@ -29,6 +29,36 @@ Fonts are set once as `--sans` / `--heading` in `src/index.css`. Old unused `Dri
 
 Other fixes done along the way: merge conflicts in `App.jsx` / `package-lock.json` resolved (drivers now use `DriverPortal`), 5 lint errors in `AuthPage.jsx` fixed, `frontend/.env` untracked and gitignored, duplicate migration `0007` renamed to `0010`.
 
+## Driver offer notifications (fixed 2026-12-28, not yet tried against the live app)
+
+- Migration `0017`: offered drivers can read the order; assigned driver can read the drop-off address and customer contact.
+- Backend: a 5s dispatch loop expires offers and dispatches `READY` orders from the database (no in-memory timers).
+- Driver app: `useDriverDispatch.js` runs in `DriverPortal` so offers arrive on every tab; socket rejoins on reconnect; sound/vibration/notification in `lib/offerAlert.js`.
+- Only drivers who pinged their location in the last 2 minutes get offers; offers rotate through all of them.
+- Not done: push notifications when the app is closed (needs a service worker + Web Push, and HTTPS).
+
+## Delivery and tracking screens (redesigned 2026-12-28, not yet checked against live data)
+
+- Partner: full-screen map + sheet, directions, item checklist, slide to confirm pickup, delivery code (`ActiveDelivery.jsx`).
+- Customer: arrival time banner, live map, partner card, delivery code, 4-stage timeline (`OrderTracking.jsx`).
+- Times are simulated from the marker position (`lib/tripEta.js`); each leg takes 60s. Run migration `0018` for the partner card.
+
+## Brand colours (2026-12-28, replaces the palettes described above)
+
+Flame `#e4470c` (actions), pine `#0f3d2e` (headers, banners), mango `#ffb414`, lime `#c6f432`, ink `#14241d`, page `#f9faf6`. Defined at the top of `frontend/src/index.css`; a few JSX/SVG colours are still literal. User rejected teal, amber+indigo and berry pink (too girly).
+
+## Zomato-style redesign of all portals (2026-12-29, checked only with sample data)
+
+- Customer: photo-first cards, cuisine circles, menu with veg filter and ADD on the picture, sticky cart bar. `CustomerDashboard.css` was rewritten; the old design-system notes above no longer apply.
+- `shared/FoodArt.jsx`: placeholder artwork until restaurants upload photos.
+- Partner: compact header, today's earnings, `driver.css` rewritten. Restaurant: order board by stage. Admin: header fixes.
+- Sign-in page still shows made-up figures (12,000+ restaurants, 4.6 rating); replace before launch.
+
+## Ratings display fix (2026-12-29)
+
+- `driver_ratings`/`restaurant_ratings` are unique per order, so embedded selects return an object, not an array. Partner History showed "Not rated" because of this.
+- Restaurant dashboard now shows its average and each order's rating. A failed rating insert shows an error.
+
 ## To do (in build order)
 
 | # | Feature | Priority |
@@ -51,9 +81,12 @@ Also still open from the original roadmap: real payment gateway (online pay is s
 The user applies migrations by hand. Unknown which are already applied: **ask before assuming**.
 
 `0009_item_customization` -> `0010_driver_order_actions` -> `0011_tip_and_delivery_instructions` -> `0012_restaurant_stats` -> `0013_delivery_otp`
-(`0001`-`0008` predate this work. `0007_geo_and_admin` and `0008_assignment_function` are committed.) Next free number: **`0014`**.
+(`0001`-`0008` predate this work. `0007_geo_and_admin` and `0008_assignment_function` are committed.) Also pending: `0014_food_image_storage`, `0015_realtime_order_updates`, `0016_repair_accepted_driver_assignments`, `0017_driver_offer_visibility`. Also `0018_customer_order_rider`. Next free number: **`0019`**.
 
 ## Known issues / decisions
+
+- `respondToOffer` (`/offers/:id/respond`) is unused by the app and would be rejected by the driver transition trigger (no `auth.uid()` under the service role).
+- Simulated trip: the backend loop (`syncTrips`) moves the assigned driver to the restaurant, then to the customer after pickup. Driver and customer see it on a map.
 
 - Totals and prices are computed in the browser and trusted by the DB. Add server-side validation when building #6 / #7.
 - Backend routes (`/orders/:id/pickup`, `/deliver`, `/offers/*`) take `driverId` from the request body with **no authentication**. Needs Supabase JWT verification.
@@ -68,3 +101,7 @@ The user applies migrations by hand. Unknown which are already applied: **ask be
 - Put logic in pure helpers under `frontend/src/lib/` with Vitest tests next to them.
 - Before calling anything done: `npx eslint .`, `npx vitest run`, `npx vite build` in `frontend/` (all currently clean: 56 tests passing).
 - Customer UI classes are prefixed `cd-`, restaurant `rd-`, driver uses Tailwind (`dp-`).
+
+## Docker and AWS (2026-12-29)
+
+Two containers (Nginx + Node) on EC2 via ECR; see `DEPLOYMENT.md`. Images built and run locally 2026-12-29 (healthy, routing, WebSockets, Supabase read, restart and crash recovery OK); signed-in flows not yet checked. Nothing created on AWS; CLI installed, not signed in. Local URL: http://localhost:8088 (8080 is taken on this PC). Next: add authentication to the backend API and sockets before public use.

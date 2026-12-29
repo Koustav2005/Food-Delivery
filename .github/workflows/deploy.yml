@@ -1,0 +1,65 @@
+name: Test and deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deployment at a time.
+concurrency: { group: production, cancel-in-progress: false }
+permissions: { contents: read }
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci && npx eslint . && npx vitest run
+        working-directory: frontend
+      - run: npm ci && node --check src/server.js && node --check src/assignment.js && node --check src/tracking.js
+        working-directory: backend
+
+  deploy:
+    needs: test
+    # Skipped until AWS is set up (see DEPLOYMENT.md).
+    if: vars.AWS_ROLE_ARN != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    env:
+      AWS_REGION: ap-south-1
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+      PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build images
+        run: |
+          echo "IMAGE_PREFIX=${{ steps.ecr.outputs.registry }}/" >> "$GITHUB_ENV"
+          printf 'SUPABASE_URL=http://127.0.0.1:1\nSUPABASE_SERVICE_ROLE_KEY=test-only\n' > backend/.env
+          IMAGE_PREFIX=${{ steps.ecr.outputs.registry }}/ docker compose build
+      - name: Test the built containers
+        run: |
+          PUBLIC_ORIGIN=http://localhost:8088 docker compose up -d --wait --wait-timeout 120
+          curl -fsS http://localhost:8088/health
+          curl -fsS http://localhost:8088/orders/abc/track | grep -q 'id="root"'
+          curl -fsS 'http://localhost:8088/socket.io/?EIO=4&transport=polling' | grep -q sid
+          docker compose down
+      - name: Push images
+        run: docker compose push
+      - name: Release on the server
+        run: bash deploy/ssm-deploy.sh "$IMAGE_TAG"
+      - name: Check the public address, roll back if it fails
+        run: |
+          if ! curl -fsS --retry 10 --retry-all-errors --retry-delay 6 "$PUBLIC_ORIGIN/health"; then
+            bash deploy/ssm-deploy.sh previous
+            exit 1
+          fi

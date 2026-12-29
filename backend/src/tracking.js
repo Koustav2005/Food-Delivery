@@ -4,11 +4,13 @@ const { supabaseAdmin } = require('./supabaseAdmin')
 // the current leg of the trip (driver -> restaurant, then restaurant ->
 // customer) and broadcasts it over Socket.IO. There's no real GPS device
 // involved, so this is what "live tracking" means in this app.
-const LEG_DURATION_MS = 24_000
+const LEG_DURATION_MS = 60_000
 const TICK_MS = 1500
 
 // orderId -> setInterval handle
 const activeTrips = new Map()
+// orderId -> order status of the leg already started
+const legs = new Map()
 
 function stopTrip(orderId) {
   const interval = activeTrips.get(orderId)
@@ -19,8 +21,6 @@ function stopTrip(orderId) {
 }
 
 async function startTrip(orderId, io) {
-  stopTrip(orderId)
-
   const { data: order } = await supabaseAdmin
     .from('orders')
     .select('id, status, driver_id, restaurant_id, delivery_address_id')
@@ -36,7 +36,11 @@ async function startTrip(orderId, io) {
     supabaseAdmin.from('customer_addresses').select('lat, lng').eq('id', order.delivery_address_id).single(),
   ])
 
-  if (!restaurant || !address) return
+  // Checked here, with no await before the timer starts, so concurrent calls
+  // can't start the same leg twice.
+  if (!restaurant || !address || legs.get(orderId) === order.status) return
+  legs.set(orderId, order.status)
+  stopTrip(orderId)
 
   const start =
     order.status === 'DRIVER_ASSIGNED'
@@ -59,11 +63,33 @@ async function startTrip(orderId, io) {
       .eq('id', order.driver_id)
 
     io.to(`order:${orderId}`).emit('driver:location', { orderId, lat, lng, leg: order.status })
-
-    if (t >= 1) stopTrip(orderId)
   }, TICK_MS)
 
   activeTrips.set(orderId, interval)
 }
 
-module.exports = { startTrip, stopTrip }
+// Drivers accept, pick up and deliver by writing to Supabase directly, so the
+// backend finds out by reading the orders. Called from the dispatch loop.
+async function syncTrips(io) {
+  const { data, error } = await supabaseAdmin
+    .from('orders')
+    .select('id, status')
+    .in('status', ['DRIVER_ASSIGNED', 'PICKED_UP'])
+    .not('driver_id', 'is', null)
+  if (error) {
+    console.error('[tracking] failed to load active orders', error)
+    return
+  }
+
+  const active = new Set(data.map((order) => order.id))
+  for (const orderId of legs.keys()) {
+    if (active.has(orderId)) continue
+    stopTrip(orderId)
+    legs.delete(orderId)
+  }
+  for (const order of data) {
+    if (legs.get(order.id) !== order.status) await startTrip(order.id, io)
+  }
+}
+
+module.exports = { startTrip, stopTrip, syncTrips }

@@ -42,7 +42,8 @@ export default function DriverHistory({ driver }) {
   return (
     <div className="dp-rise-in flex flex-col gap-3 pt-4">
       {orders.map((order) => {
-        const rating = order.driver_ratings?.[0]
+        // One rating per order (unique order_id), so this arrives as an object, not a list.
+        const rating = [order.driver_ratings].flat()[0]
         return (
           <div key={order.id} className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
             <div className="flex items-start justify-between gap-3">

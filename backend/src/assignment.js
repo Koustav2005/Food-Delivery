@@ -1,29 +1,11 @@
 const { supabaseAdmin } = require('./supabaseAdmin')
-const { startTrip } = require('./tracking')
+const { startTrip, syncTrips } = require('./tracking')
 
-const OFFER_TIMEOUT_MS = 20_000
-const NO_CANDIDATE_RETRY_MS = 15_000
-
-// offerId -> setTimeout handle (cleared on accept/reject)
-const offerTimers = new Map()
-// orderId -> setTimeout handle (cleared once a driver is assigned/order leaves READY)
-const retryTimers = new Map()
-
-function clearOfferTimer(offerId) {
-  const timer = offerTimers.get(offerId)
-  if (timer) {
-    clearTimeout(timer)
-    offerTimers.delete(offerId)
-  }
-}
-
-function clearRetryTimer(orderId) {
-  const timer = retryTimers.get(orderId)
-  if (timer) {
-    clearTimeout(timer)
-    retryTimers.delete(orderId)
-  }
-}
+const OFFER_TIMEOUT_MS = 30_000
+const SWEEP_INTERVAL_MS = 5_000
+// The driver app pings every 5s while open. The window is generous because
+// browsers slow timers down in background tabs.
+const HEARTBEAT_WINDOW_MS = 120_000
 
 // Distance dominates, but rating/workload/vehicle fit can flip a close call.
 // Weights sum to 1; each sub-score is normalized to [0, 1].
@@ -36,10 +18,13 @@ function vehicleScore(vehicleType, distanceKm) {
 }
 
 function scoreCandidate(candidate) {
-  const distanceScore = 1 / (1 + candidate.distance_km)
+  // A restaurant may not have a pin yet; keep dispatch usable with a normal
+  // city-trip fallback instead of crashing while formatting a null distance.
+  const distanceKm = Number.isFinite(Number(candidate.distance_km)) ? Number(candidate.distance_km) : 3
+  const distanceScore = 1 / (1 + distanceKm)
   const ratingScore = Math.min(candidate.avg_rating, 5) / 5
   const workloadScore = 1 - candidate.active_orders / 2
-  const vScore = vehicleScore(candidate.vehicle_type, candidate.distance_km)
+  const vScore = vehicleScore(candidate.vehicle_type, distanceKm)
 
   return (
     WEIGHTS.distance * distanceScore +
@@ -49,31 +34,43 @@ function scoreCandidate(candidate) {
   )
 }
 
-// Who to leave out of the *next* pick for this order. REJECTED is a driver's
-// explicit decline — respected permanently. EXPIRED just means they didn't
-// answer in time (could be mid-delivery, distracted, whatever) — with only
-// a handful of drivers online at once, permanently blacklisting them would
-// strand the order forever, so only the single most-recently-tried driver
-// is excluded, which rotates the offer to a different candidate each round
-// instead of re-offering (or permanently skipping) the same person forever.
-async function getExcludedDriverIds(orderId) {
-  const { data } = await supabaseAdmin
-    .from('order_assignment_offers')
-    .select('driver_id, status')
-    .eq('order_id', orderId)
-    .order('offered_at', { ascending: false })
+// Who gets the next offer for an order. A rejection is final. Otherwise drivers
+// not yet tried go first (best score wins), then whoever was tried longest ago,
+// so every eligible driver gets a turn.
+function pickDriver(candidates, offerRows) {
+  const history = new Map(offerRows.map((row) => [row.driver_id, row]))
+  const lastOffered = (c) => Date.parse(history.get(c.driver_id)?.offered_at ?? 0) || 0
 
-  const rows = data ?? []
-  const excluded = new Set(rows.filter((r) => r.status === 'REJECTED').map((r) => r.driver_id))
-  if (rows[0] && (rows[0].status === 'OFFERED' || rows[0].status === 'EXPIRED')) {
-    excluded.add(rows[0].driver_id)
-  }
-  return excluded
+  return candidates
+    .filter((c) => history.get(c.driver_id)?.status !== 'REJECTED')
+    .map((c) => ({ ...c, score: scoreCandidate(c) }))
+    .sort((a, b) => lastOffered(a) - lastOffered(b) || b.score - a.score)[0]
 }
 
-async function assignDriverForOrder(orderId, io) {
-  clearRetryTimer(orderId)
+// is_online stays true when a driver just closes the app, so also require a
+// recent location ping.
+async function filterConnected(candidates) {
+  const { data, error } = await supabaseAdmin
+    .from('drivers')
+    .select('id')
+    .in('id', candidates.map((c) => c.driver_id))
+    .gte('last_location_at', new Date(Date.now() - HEARTBEAT_WINDOW_MS).toISOString())
+  if (error) console.error('[assignment] failed to check driver heartbeats', error)
+  const connected = new Set((data ?? []).map((row) => row.id))
+  return candidates.filter((c) => connected.has(c.driver_id))
+}
 
+// Dispatches run one at a time. Otherwise the /ready request and the sweep
+// could offer one order to two drivers, or two orders to the same driver.
+let dispatchQueue = Promise.resolve()
+
+function assignDriverForOrder(orderId, io) {
+  const run = dispatchQueue.then(() => dispatchOrder(orderId, io))
+  dispatchQueue = run.catch((error) => console.error(`[assignment] dispatch failed for order ${orderId}`, error))
+  return run
+}
+
+async function dispatchOrder(orderId, io) {
   const { data: order, error: orderError } = await supabaseAdmin
     .from('orders')
     .select('id, status, restaurant_id')
@@ -82,11 +79,20 @@ async function assignDriverForOrder(orderId, io) {
 
   if (orderError || !order) {
     console.error(`[assignment] order ${orderId} not found`, orderError)
-    return
+    return { ok: false, reason: orderError?.message || 'Order not found.' }
   }
-  // Guard against stale timers firing after the order moved on (assigned,
-  // cancelled, etc.) — READY is the only state this engine acts on.
-  if (order.status !== 'READY') return
+  // READY is the only state this engine acts on.
+  if (order.status !== 'READY') return { ok: false, reason: `Order is ${order.status}, not READY.` }
+
+  const { data: existingOffer } = await supabaseAdmin
+    .from('order_assignment_offers')
+    .select('id, driver_id')
+    .eq('order_id', orderId)
+    .eq('status', 'OFFERED')
+    .maybeSingle()
+  if (existingOffer) {
+    return { ok: true, existing: true, offerId: existingOffer.id, driverId: existingOffer.driver_id }
+  }
 
   const { data: candidates, error: rpcError } = await supabaseAdmin.rpc(
     'find_candidate_drivers',
@@ -95,23 +101,32 @@ async function assignDriverForOrder(orderId, io) {
 
   if (rpcError) {
     console.error(`[assignment] find_candidate_drivers failed for order ${orderId}`, rpcError)
-    return
+    return { ok: false, reason: rpcError.message || 'Could not find online drivers.' }
   }
 
-  const excluded = await getExcludedDriverIds(orderId)
-  const untried = (candidates ?? []).filter((c) => !excluded.has(c.driver_id))
+  const { data: offerRows, error: historyError } = await supabaseAdmin
+    .from('order_assignment_offers')
+    .select('driver_id, status, offered_at')
+    .eq('order_id', orderId)
+  if (historyError) return { ok: false, reason: historyError.message }
 
-  if (untried.length === 0) {
-    console.log(`[assignment] no available drivers for order ${orderId}, retrying in ${NO_CANDIDATE_RETRY_MS}ms`)
-    const timer = setTimeout(() => assignDriverForOrder(orderId, io), NO_CANDIDATE_RETRY_MS)
-    retryTimers.set(orderId, timer)
-    return
+  // The driver portal intentionally shows one active delivery at a time.
+  // Keep dispatch eligibility consistent with that UI instead of sending a
+  // second offer that would be hidden behind the current delivery.
+  const { data: pendingOffers } = await supabaseAdmin
+    .from('order_assignment_offers')
+    .select('driver_id')
+    .eq('status', 'OFFERED')
+  const pendingDriverIds = new Set((pendingOffers ?? []).map((offer) => offer.driver_id))
+  const availableCandidates = (candidates ?? []).filter(
+    (candidate) => Number(candidate.active_orders ?? 0) === 0 && !pendingDriverIds.has(candidate.driver_id),
+  )
+  const best = pickDriver(await filterConnected(availableCandidates), offerRows ?? [])
+
+  if (!best) {
+    // The order stays READY, so the next sweep tries again.
+    return { ok: false, retrying: true, reason: 'No eligible online drivers are available yet.' }
   }
-
-  const best = untried.reduce((top, candidate) => {
-    const score = scoreCandidate(candidate)
-    return !top || score > top.score ? { ...candidate, score } : top
-  }, null)
 
   // A row for this (order, driver) pair may already exist from an earlier
   // EXPIRED attempt — the table's unique constraint means that has to be an
@@ -127,12 +142,12 @@ async function assignDriverForOrder(orderId, io) {
 
   if (offerError) {
     console.error(`[assignment] failed to create offer for order ${orderId}`, offerError)
-    return
+    return { ok: false, reason: offerError.message || 'Could not create a driver offer.' }
   }
 
   console.log(
     `[assignment] offered order ${orderId} to driver ${best.driver_id} ` +
-      `(score=${best.score.toFixed(3)}, distance=${best.distance_km.toFixed(2)}km)`,
+    `(score=${best.score.toFixed(3)}, distance=${Number(best.distance_km ?? 3).toFixed(2)}km)`,
   )
 
   io.to(`driver:${best.driver_id}`).emit('offer:new', {
@@ -141,27 +156,27 @@ async function assignDriverForOrder(orderId, io) {
     distanceKm: best.distance_km,
     expiresInMs: OFFER_TIMEOUT_MS,
   })
-
-  const timer = setTimeout(() => expireOffer(offer.id, orderId, io), OFFER_TIMEOUT_MS)
-  offerTimers.set(offer.id, timer)
+  return { ok: true, offerId: offer.id, driverId: best.driver_id }
 }
 
-async function expireOffer(offerId, orderId, io) {
-  offerTimers.delete(offerId)
-
-  const { data } = await supabaseAdmin
+// Expiry is read from the database instead of per-offer timers, so it also
+// covers offers made before a restart and offers created by the restaurant
+// dashboard's fallback (which the backend never hears about).
+async function expireStaleOffers(io) {
+  const now = Date.now()
+  const { data, error } = await supabaseAdmin
     .from('order_assignment_offers')
-    .update({ status: 'EXPIRED', responded_at: new Date().toISOString() })
-    .eq('id', offerId)
+    .update({ status: 'EXPIRED', responded_at: new Date(now).toISOString() })
     .eq('status', 'OFFERED')
-    .select()
-    .maybeSingle()
+    .lt('offered_at', new Date(now - OFFER_TIMEOUT_MS).toISOString())
+    .select('id, order_id, driver_id')
 
-  // Only re-assign if this call actually transitioned the offer (guards
-  // against a race where the driver responded a moment before expiry).
-  if (data) {
-    io.to(`driver:${data.driver_id}`).emit('offer:expired', { offerId, orderId })
-    assignDriverForOrder(orderId, io)
+  if (error) {
+    console.error('[assignment] failed to expire stale offers', error)
+    return
+  }
+  for (const offer of data ?? []) {
+    io.to(`driver:${offer.driver_id}`).emit('offer:expired', { offerId: offer.id, orderId: offer.order_id })
   }
 }
 
@@ -180,8 +195,6 @@ async function respondToOffer(offerId, driverId, action, io) {
   if (error || !offer) {
     return { ok: false, reason: 'Offer is no longer available (expired or already answered).' }
   }
-
-  clearOfferTimer(offerId)
 
   if (action === 'reject') {
     assignDriverForOrder(offer.order_id, io)
@@ -209,21 +222,36 @@ async function respondToOffer(offerId, driverId, action, io) {
   return { ok: true, order: updatedOrder }
 }
 
-// Called once on server boot. In-memory retry timers don't survive a
-// restart, so any order left sitting at READY (e.g. because the process
-// was restarted mid-dispatch, or every online driver had missed their
-// window right when it went down) needs a fresh assignment attempt kicked
-// off explicitly, instead of waiting forever for a timer that no longer exists.
-async function recoverPendingAssignments(io) {
-  const { data: stuckOrders, error } = await supabaseAdmin.from('orders').select('id').eq('status', 'READY')
+async function sweep(io) {
+  await syncTrips(io)
+  await expireStaleOffers(io)
+
+  const { data: waiting, error } = await supabaseAdmin
+    .from('orders')
+    .select('id')
+    .eq('status', 'READY')
+    .order('ready_at', { ascending: true })
   if (error) {
-    console.error('[assignment] failed to load READY orders on startup', error)
+    console.error('[assignment] failed to load READY orders', error)
     return
   }
-  for (const order of stuckOrders ?? []) {
-    console.log(`[assignment] recovering pending assignment for order ${order.id}`)
-    assignDriverForOrder(order.id, io)
+  for (const order of waiting ?? []) {
+    await assignDriverForOrder(order.id, io)
   }
 }
 
-module.exports = { assignDriverForOrder, respondToOffer, recoverPendingAssignments }
+// Every few seconds: expire unanswered offers, then offer any order still
+// waiting at READY. All state lives in the database, so restarts lose nothing.
+function startDispatchLoop(io) {
+  const tick = async () => {
+    try {
+      await sweep(io)
+    } catch (error) {
+      console.error('[assignment] sweep failed', error)
+    }
+    setTimeout(tick, SWEEP_INTERVAL_MS)
+  }
+  tick()
+}
+
+module.exports = { assignDriverForOrder, respondToOffer, startDispatchLoop, pickDriver }

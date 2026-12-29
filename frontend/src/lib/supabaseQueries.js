@@ -106,7 +106,9 @@ export function getPendingOffer(driverId) {
 
 export function subscribeToOffers(driverId, onChange) {
   const channel = supabase
-    .channel(`driver-offers-${driverId}`)
+    // Unique name: removeChannel is async, so a quick resubscribe would
+    // otherwise get the old, already-subscribed channel back and throw.
+    .channel(`driver-offers-${driverId}-${Date.now()}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'order_assignment_offers', filter: `driver_id=eq.${driverId}` },
@@ -117,17 +119,31 @@ export function subscribeToOffers(driverId, onChange) {
 }
 
 export async function acceptOffer(offer) {
-  const { error: offerError } = await supabase
+  // Claim the offer only if it is still open: it may have expired meanwhile.
+  const { data: claimed, error: offerError } = await supabase
     .from('order_assignment_offers')
     .update({ status: 'ACCEPTED', responded_at: new Date().toISOString() })
     .eq('id', offer.id)
+    .eq('status', 'OFFERED')
+    .select('id')
+    .maybeSingle()
   if (offerError) return { error: offerError }
+  if (!claimed) return { error: new Error('This offer is no longer available.') }
 
-  const { error: orderError } = await supabase
+  const { data: assignedOrder, error: orderError } = await supabase
     .from('orders')
-    .update({ status: 'DRIVER_ASSIGNED' })
+    .update({ status: 'DRIVER_ASSIGNED', driver_id: offer.driver_id })
     .eq('id', offer.order_id)
-  return { error: orderError }
+    .eq('status', 'READY')
+    .select('id, status, driver_id')
+    .maybeSingle()
+
+  if (orderError || !assignedOrder) {
+    // Don't leave an accepted offer behind for an order we didn't get.
+    await supabase.from('order_assignment_offers').update({ status: 'EXPIRED' }).eq('id', offer.id)
+    return { error: orderError ?? new Error('This order is no longer waiting for a driver.') }
+  }
+  return { error: null, order: assignedOrder }
 }
 
 export function rejectOffer(offerId) {
@@ -162,7 +178,7 @@ export function getActiveOrder(driverId) {
 
 export function subscribeToDriverOrders(driverId, onChange) {
   const channel = supabase
-    .channel(`driver-orders-${driverId}`)
+    .channel(`driver-orders-${driverId}-${Date.now()}`)
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'orders', filter: `driver_id=eq.${driverId}` },

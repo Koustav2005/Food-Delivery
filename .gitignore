@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+backend.env
+*.pem
+.ssm-params.json

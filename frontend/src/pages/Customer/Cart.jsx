@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { describeOptions } from '../../lib/cartOptions'
 import { useCart } from './CartContext'
+import FoodArt from '../../shared/FoodArt'
 
 export default function Cart() {
   const { items, restaurantName, setQuantity, subtotal, clear } = useCart()
@@ -20,7 +21,13 @@ export default function Cart() {
   return (
     <div className="cd-cart-page">
       <h1>Your cart</h1>
-      <p className="cd-cart-restaurant">From {restaurantName}</p>
+      <div className="cd-cart-restaurant">
+        <FoodArt name={restaurantName} />
+        <div>
+          <strong>{restaurantName}</strong>
+          <p className="cd-hint">Delivering to your saved address</p>
+        </div>
+      </div>
 
       <div className="cd-card">
         <ul className="cd-cart-list">
@@ -45,20 +52,27 @@ export default function Cart() {
           ))}
         </ul>
 
+      </div>
+
+      <div className="cd-card">
+        <h2>Bill details</h2>
         <div className="cd-cart-summary-row">
-          <span>Subtotal</span>
+          <span>Item total</span>
           <strong>₹{subtotal.toFixed(2)}</strong>
         </div>
-
-        <div className="cd-cart-actions">
-          <button type="button" className="cd-btn cd-btn-secondary" onClick={clear}>
-            Clear cart
-          </button>
-          <button type="button" className="cd-btn cd-btn-primary" onClick={() => navigate('/checkout')}>
-            Proceed to checkout
-          </button>
-        </div>
+        <p className="cd-hint">Delivery fee and taxes are added at checkout.</p>
       </div>
+
+      <div className="cd-cart-actions">
+        <button type="button" className="cd-btn cd-btn-secondary" onClick={clear}>
+          Clear cart
+        </button>
+      </div>
+
+      <button type="button" className="cd-cart-fab" onClick={() => navigate('/checkout')}>
+        <span>₹{subtotal.toFixed(0)}</span>
+        <span>Proceed to checkout</span>
+      </button>
     </div>
   )
 }

@@ -1,0 +1,31 @@
+# Used on the EC2 server. Images come from ECR; nothing is built there.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+name: tiffin
+services:
+  frontend:
+    image: ${ECR_REGISTRY}/tiffin-frontend:${IMAGE_TAG}
+    ports: ["80:8080"]
+    volumes:
+      - ./acme:/var/www/acme:ro
+    depends_on:
+      backend: { condition: service_healthy }
+    networks: [private]
+    restart: unless-stopped
+    logging: *logging
+
+  backend:
+    image: ${ECR_REGISTRY}/tiffin-backend:${IMAGE_TAG}
+    env_file: ./backend.env
+    environment:
+      PORT: 4000
+      FRONTEND_ORIGINS: ${PUBLIC_ORIGIN}
+    networks: [private]
+    restart: unless-stopped
+    init: true
+    logging: *logging
+
+networks:
+  private: {}

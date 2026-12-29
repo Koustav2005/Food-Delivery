@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../utils/supabase'
 import { IconStore, IconFileText, IconMapPin, IconCheck } from '../Auth/icons'
 import './RestaurantDashboard.css'
+import FoodArt from '../../shared/FoodArt'
 
 const TABS = ['orders', 'menu', 'settings']
 const IMAGE_BUCKET = 'food-images'
@@ -44,6 +45,14 @@ const STATUS_LABELS = {
   CANCELLED: 'Cancelled',
 }
 
+// The order board is split the way a kitchen works.
+const ORDER_VIEWS = [
+  { id: 'new', label: 'New', statuses: ['PLACED'] },
+  { id: 'kitchen', label: 'In kitchen', statuses: ['RESTAURANT_ACCEPTED', 'PREPARING'] },
+  { id: 'out', label: 'Ready & out', statuses: ['READY', 'DRIVER_ASSIGNED', 'PICKED_UP'] },
+  { id: 'past', label: 'Past', statuses: ['DELIVERED', 'CANCELLED', 'RESTAURANT_REJECTED'] },
+]
+
 const DEFAULT_MENU = [
   {
     category: 'Starters',
@@ -75,38 +84,6 @@ const DEFAULT_MENU = [
     ],
   },
 ]
-
-const DISH_EMOJI = {
-  'Paneer Tikka': '🍢',
-  'Chicken 65': '🍗',
-  'Paneer Butter Masala': '🧈',
-  'Butter Chicken': '🍛',
-  'Veg Biryani': '🍚',
-  'Butter Naan': '🫓',
-  'Tandoori Roti': '🫓',
-  'Masala Chai': '☕',
-  'Sweet Lassi': '🥤',
-}
-
-const THUMB_GRADIENTS = [
-  ['#ff7a59', '#ffb199'],
-  ['#0ea5a0', '#38ef7d'],
-  ['#f7971e', '#ffd200'],
-  ['#8e2de2', '#4a00e0'],
-  ['#ff5f6d', '#ffc371'],
-  ['#43cea2', '#185a9d'],
-]
-
-function dishEmoji(item) {
-  return DISH_EMOJI[item.name] ?? (item.is_veg ? '🥗' : '🍖')
-}
-
-function thumbGradient(name) {
-  let hash = 0
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0
-  const [from, to] = THUMB_GRADIENTS[hash % THUMB_GRADIENTS.length]
-  return `linear-gradient(135deg, ${from}, ${to})`
-}
 
 async function seedDefaultMenu(restaurantId) {
   for (const [categoryIndex, group] of DEFAULT_MENU.entries()) {
@@ -168,6 +145,7 @@ export default function RestaurantDashboard({ user }) {
             <span className={`rd-open-pill ${restaurant.is_open ? 'open' : 'closed'}`}>
               {restaurant.is_open ? 'Accepting orders' : 'Closed'}
             </span>
+            <RatingSummary restaurantId={restaurant.id} />
           </div>
         </div>
         <button type="button" className="rd-btn rd-btn-secondary" onClick={() => supabase.auth.signOut()}>
@@ -176,11 +154,6 @@ export default function RestaurantDashboard({ user }) {
       </header>
 
       <nav className="rd-tabs">
-        <span
-          className="rd-tabs-indicator"
-          style={{ transform: `translateX(${TABS.indexOf(tab) * 100}%)`, width: `${100 / TABS.length}%` }}
-          aria-hidden="true"
-        />
         {TABS.map((t) => (
           <button
             key={t}
@@ -315,9 +288,32 @@ function RestaurantSetup({ user, onCreated }) {
   )
 }
 
+function RatingSummary({ restaurantId }) {
+  const [scores, setScores] = useState([])
+
+  useEffect(() => {
+    supabase
+      .from('restaurant_ratings')
+      .select('rating')
+      .eq('restaurant_id', restaurantId)
+      .then(({ data }) => setScores((data ?? []).map((r) => r.rating)))
+  }, [restaurantId])
+
+  if (scores.length === 0) return null
+  const average = scores.reduce((sum, n) => sum + n, 0) / scores.length
+  return (
+    <span className="rd-open-pill rd-rating-pill">
+      ★ {average.toFixed(1)} from {scores.length} {scores.length === 1 ? 'rating' : 'ratings'}
+    </span>
+  )
+}
+
 function OrdersTab({ restaurant }) {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
+  const [actingOrderId, setActingOrderId] = useState(null)
+  const [view, setView] = useState('new')
+  const [ratings, setRatings] = useState({})
 
   const fetchOrders = async () => {
     const { data } = await supabase
@@ -326,7 +322,27 @@ function OrdersTab({ restaurant }) {
       .eq('restaurant_id', restaurant.id)
       .order('placed_at', { ascending: false })
     setOrders(data ?? [])
+    const { data: rated } = await supabase
+      .from('restaurant_ratings')
+      .select('order_id, rating, comment')
+      .eq('restaurant_id', restaurant.id)
+    setRatings(Object.fromEntries((rated ?? []).map((r) => [r.order_id, r])))
     setLoading(false)
+  }
+
+  const dispatchWithSupabase = async (order) => {
+    const { data: candidates, error: candidateError } = await supabase.rpc('find_candidate_drivers', {
+      p_restaurant_id: order.restaurant_id,
+    })
+    if (candidateError) return { ok: false, reason: candidateError.message }
+    const candidate = candidates?.find((item) => Number(item.active_orders ?? 0) === 0)
+    if (!candidate) return { ok: false, reason: 'No online delivery partners are available yet.' }
+
+    const { error: offerError } = await supabase.rpc('offer_order_to_driver', {
+      p_order_id: order.id,
+      p_driver_id: candidate.driver_id,
+    })
+    return offerError ? { ok: false, reason: offerError.message } : { ok: true }
   }
 
   useEffect(() => {
@@ -342,38 +358,87 @@ function OrdersTab({ restaurant }) {
       )
       .subscribe()
 
-    return () => supabase.removeChannel(channel)
+    // Realtime is preferred; polling keeps the order board live if the
+    // project has not enabled Realtime for this table yet.
+    const polling = setInterval(fetchOrders, 5000)
+
+    return () => {
+      clearInterval(polling)
+      supabase.removeChannel(channel)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restaurant.id])
 
   const act = async (order, next, needsReason) => {
+    if (actingOrderId) return
     let rejection_reason
     if (needsReason) {
       rejection_reason = window.prompt('Reason for rejecting this order:')
       if (!rejection_reason) return
     }
+    setActingOrderId(order.id)
     const { error } = await supabase
       .from('orders')
       .update({ status: next, ...(rejection_reason && { rejection_reason }) })
       .eq('id', order.id)
     if (error) {
+      setActingOrderId(null)
       window.alert(error.message)
       return
     }
+
+    // Update the visible card immediately. Realtime is still subscribed below,
+    // but the UI should not depend on that event arriving before it reflects
+    // the successful action.
+    setOrders((current) =>
+      current.map((item) =>
+        item.id === order.id ? { ...item, status: next, ...(rejection_reason && { rejection_reason }) } : item,
+      ),
+    )
+
     if (next === 'READY') {
       // Kicks off the auto driver-assignment engine on the backend. Fire
       // and forget — if the backend is down the order just waits at READY
       // until a restart, it doesn't block the restaurant's own flow.
-      fetch(`${import.meta.env.VITE_BACKEND_URL}/orders/${order.id}/ready`, { method: 'POST' }).catch(() => {})
+      try {
+        const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/orders/${order.id}/ready`, {
+          method: 'POST',
+        })
+        if (!response.ok) {
+          const fallback = await dispatchWithSupabase(order)
+          if (!fallback.ok) {
+            window.alert(`Order is ready, but driver dispatch could not start: ${fallback.reason}`)
+          }
+        }
+      } catch {
+        const fallback = await dispatchWithSupabase(order)
+        if (!fallback.ok) {
+          window.alert(`Order is ready, but driver dispatch is offline: ${fallback.reason}`)
+        }
+      }
     }
+    setActingOrderId(null)
+    fetchOrders()
   }
 
   if (loading) return <p className="rd-empty">Loading orders…</p>
   if (orders.length === 0) return <p className="rd-empty">No orders yet.</p>
 
+  const inView = (v) => orders.filter((o) => v.statuses.includes(o.status))
+  const visible = inView(ORDER_VIEWS.find((v) => v.id === view))
+
   return (
     <div className="rd-orders">
-      {orders.map((order) => (
+      <div className="rd-views">
+        {ORDER_VIEWS.map((v) => (
+          <button key={v.id} type="button" className={view === v.id ? 'active' : ''} aria-pressed={view === v.id} onClick={() => setView(v.id)}>
+            <strong>{inView(v).length}</strong>
+            {v.label}
+          </button>
+        ))}
+      </div>
+      {visible.length === 0 && <p className="rd-empty">No orders here right now.</p>}
+      {visible.map((order) => (
         <div key={order.id} className="rd-card rd-order">
           <div className="rd-order-head">
             <span>Order #{order.id.slice(0, 8)}</span>
@@ -400,6 +465,14 @@ function OrdersTab({ restaurant }) {
             </p>
           )}
 
+          {ratings[order.id] && (
+            <p className="rd-order-note">
+              <strong>Customer rating:</strong> {'★'.repeat(ratings[order.id].rating)}
+              {'☆'.repeat(5 - ratings[order.id].rating)}
+              {ratings[order.id].comment && ` "${ratings[order.id].comment}"`}
+            </p>
+          )}
+
           <div className="rd-order-foot">
             <strong>Total ₹{order.total}</strong>
             <div className="rd-order-actions">
@@ -409,8 +482,9 @@ function OrdersTab({ restaurant }) {
                   type="button"
                   className={`rd-btn ${action.needsReason ? 'rd-btn-danger' : 'rd-btn-primary'}`}
                   onClick={() => act(order, action.next, action.needsReason)}
+                  disabled={actingOrderId === order.id}
                 >
-                  {action.label}
+                  {actingOrderId === order.id ? 'Updating…' : action.label}
                 </button>
               ))}
             </div>
@@ -598,8 +672,8 @@ function MenuList({ title, items, onToggle, onDelete }) {
       <ul className="rd-menu-list">
         {items.map((item) => (
           <li key={item.id}>
-            <div className="rd-item-thumb" style={{ background: item.image_url ? '#dce8e3' : thumbGradient(item.name) }}>
-              {item.image_url ? <img src={item.image_url} alt="" loading="lazy" /> : <span>{dishEmoji(item)}</span>}
+            <div className="rd-item-thumb">
+              <FoodArt name={item.name} src={item.image_url} />
             </div>
             <span className="rd-item-name">
               <i className={`rd-veg-dot ${item.is_veg ? 'veg' : 'nonveg'}`} aria-hidden="true" />

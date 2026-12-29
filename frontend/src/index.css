@@ -1,13 +1,26 @@
+/* Brand palette: flame, pine, mango, lime. Change colours here. */
 :root {
-  --text: #6b6375;
+  --brand: #e4470c;
+  --brand-deep: #b23405;
+  --brand-bright: #ff6a2b;
+  --brand-soft: #fff0e8;
+  --ink-strong: #14241d;
+  --pine: #0f3d2e;
+  --mango: #ffb414;
+  --lime: #c6f432;
+  --page: #f9faf6;
+}
+
+:root {
+  --text: #5d6a63;
   --text-h: #08060d;
   --bg: #fff;
   --border: #e5e4e7;
   --code-bg: #f4f3ec;
-  --accent: #0b5c5e;
-  --accent-bg: rgba(11, 92, 94, 0.1);
-  --accent-border: rgba(11, 92, 94, 0.35);
-  --social-bg: #f5f8f7;
+  --accent: var(--brand);
+  --accent-bg: rgba(228, 71, 12, 0.1);
+  --accent-border: rgba(228, 71, 12, 0.35);
+  --social-bg: var(--page);
   --shadow:
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
@@ -32,7 +45,7 @@
 
 body {
   margin: 0;
-  background: #eef3f1;
+  background: #f2f4ee;
 }
 
 #root {
@@ -242,8 +255,8 @@ code {
   place-items: center;
   gap: 12px;
   align-content: center;
-  color: #5c6b6f;
-  background: #eef3f1;
+  color: #5d6a63;
+  background: #f2f4ee;
   font: 600 14px/1.4 var(--sans);
 }
 
@@ -254,9 +267,9 @@ code {
   height: 52px;
   border-radius: 17px;
   color: #fff;
-  background: linear-gradient(145deg, #1c8588, #084548);
+  background: linear-gradient(145deg, var(--brand-bright), var(--brand-deep));
   font: 800 28px/1 var(--heading);
-  box-shadow: 0 12px 28px rgba(8, 69, 72, 0.22);
+  box-shadow: 0 12px 28px rgba(20, 36, 29, 0.22);
 }
 
 .app-loading-dots {

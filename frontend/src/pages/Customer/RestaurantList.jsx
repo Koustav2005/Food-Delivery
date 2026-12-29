@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CakeSlice, Coffee, CupSoda, Heart, Pizza, Salad, Search, ShieldCheck, Sparkles, Soup, Utensils, Zap } from 'lucide-react'
+import { Search } from 'lucide-react'
+import FoodArt from '../../shared/FoodArt'
 import { supabase } from '../../utils/supabase'
 import {
   FILTERS,
@@ -10,34 +11,6 @@ import {
   escapeLike,
   topCuisines,
 } from '../../lib/restaurantDiscovery'
-
-// Enamel lid colours (like painted tiffin lids), picked stably from the name.
-const LID_COLORS = ['#0B5C5E', '#B5452B', '#3B4E8C', '#7A5A12', '#6B3A6E', '#2F6B3A']
-
-const CUISINE_ICONS = {
-  pizza: Pizza,
-  italian: Pizza,
-  cafe: Coffee,
-  bakery: CakeSlice,
-  desserts: CakeSlice,
-  dessert: CakeSlice,
-  beverages: CupSoda,
-  healthy: Salad,
-  chinese: Soup,
-  'south indian': Soup,
-  'north indian': Soup,
-}
-
-function CuisineIcon({ name }) {
-  const Icon = CUISINE_ICONS[name.trim().toLowerCase()] ?? Utensils
-  return <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
-}
-
-function lidColorFor(name) {
-  let hash = 0
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0
-  return LID_COLORS[hash % LID_COLORS.length]
-}
 
 export default function RestaurantList({ user }) {
   const [restaurants, setRestaurants] = useState([])
@@ -128,16 +101,6 @@ export default function RestaurantList({ user }) {
 
   return (
     <div className="cd-list-page">
-      <section className="cd-home-hero">
-        <div>
-          <span className="cd-eyebrow"><Sparkles size={14} /> Fresh food, closer to home</span>
-          <h1>What are you craving today?</h1>
-          <p>Discover trusted kitchens, honest prices, and food that arrives happy.</p>
-        </div>
-        <div className="cd-hero-orbit" aria-hidden="true">
-          <span><Soup /></span><span><CupSoda /></span><span><Utensils /></span>
-        </div>
-      </section>
       <div className="cd-search">
         <Search className="cd-search-icon" size={22} aria-hidden="true" />
         <input
@@ -147,9 +110,19 @@ export default function RestaurantList({ user }) {
         />
       </div>
 
+      <section className="cd-promo">
+        <div>
+          <h1>What are you craving today?</h1>
+          <p>Fresh from nearby kitchens, tracked live to your door.</p>
+        </div>
+        <span className="cd-promo-art">
+          <FoodArt name="pizza" />
+        </span>
+      </section>
+
       {cuisines.length > 0 && (
         <section aria-label="Cuisines">
-          <h2 className="cd-section-title">Cuisines</h2>
+          <h2 className="cd-section-title">What&apos;s on your mind?</h2>
           <div className="cd-cuisine-row">
             {cuisines.map((name) => (
               <button
@@ -159,19 +132,13 @@ export default function RestaurantList({ user }) {
                 aria-pressed={cuisine === name}
                 onClick={() => setCuisine(cuisine === name ? null : name)}
               >
-                <span aria-hidden="true"><CuisineIcon name={name} /></span>
+                <span><FoodArt name={name} /></span>
                 {name}
               </button>
             ))}
           </div>
         </section>
       )}
-
-      <div className="cd-trust-strip" aria-label="Tiffin promises">
-        <span><ShieldCheck size={15} /> Transparent pricing</span>
-        <span><Zap size={15} /> Fresh nearby kitchens</span>
-        <span><Heart size={15} /> Made for repeat orders</span>
-      </div>
 
       <div className="cd-filter-bar">
         {FILTERS.map((f) => (
@@ -186,8 +153,7 @@ export default function RestaurantList({ user }) {
           </button>
         ))}
         <label className="cd-sort">
-          Sort by
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
+          <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
             {SORT_OPTIONS.map((o) => (
               <option key={o.id} value={o.id} disabled={o.id === 'distance' && distanceSortDisabled}>
                 {o.label}
@@ -231,7 +197,7 @@ export default function RestaurantList({ user }) {
       )}
 
       <h2 className="cd-section-title">
-        {results.length} restaurant{results.length === 1 ? '' : 's'}
+        {results.length} restaurant{results.length === 1 ? '' : 's'} delivering to you
       </h2>
       {results.length === 0 && <p className="cd-empty">No restaurants match your search and filters.</p>}
 
@@ -242,43 +208,33 @@ export default function RestaurantList({ user }) {
             to={`/restaurant/${r.id}`}
             className={`cd-restaurant-card ${!r.is_open ? 'closed' : ''}`}
           >
-            <div className="cd-restaurant-thumb" style={{ '--lid': lidColorFor(r.name) }}>
-              {r.cover_image_url ? (
-                <img src={r.cover_image_url} alt="" loading="lazy" />
-              ) : (
-                <span>{r.name.trim()[0]?.toUpperCase() ?? '?'}</span>
-              )}
+            <div className="cd-restaurant-thumb">
+              <FoodArt name={`${r.cuisine_tags?.join(' ') ?? ''} ${r.name}`} src={r.cover_image_url} />
               {!r.is_open && <span className="cd-closed-badge">Closed</span>}
               {r.pureVeg && <span className="cd-veg-badge">Pure Veg</span>}
+              <span className="cd-eta-badge">
+                {r.eta.min}–{r.eta.max} min
+              </span>
             </div>
             <div className="cd-restaurant-info">
               <div className="cd-card-title-row">
                 <h3>{r.name}</h3>
                 {r.avgRating != null ? (
                   <span className="cd-rating" title={`${r.ratingCount} ratings`}>
-                    ★ {r.avgRating.toFixed(1)}
+                    {r.avgRating.toFixed(1)} ★
                   </span>
                 ) : (
                   <span className="cd-rating new">New</span>
                 )}
               </div>
-              <p>{[r.address_line, r.city].filter(Boolean).join(', ')}</p>
-              {r.cuisine_tags?.length > 0 && (
-                <div className="cd-chip-row">
-                  {r.cuisine_tags.slice(0, 3).map((tag) => (
-                    <span key={tag} className="cd-chip">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="cd-card-meta">
-                <span className="cd-prep-time">
-                  {r.eta.min}–{r.eta.max} min
-                </span>
-                {r.distanceKm != null && <span>{r.distanceKm.toFixed(1)} km</span>}
+              <p>
+                <span>{r.cuisine_tags?.slice(0, 3).join(', ')}</span>
                 {r.costForTwo != null && <span>₹{r.costForTwo} for two</span>}
-              </div>
+              </p>
+              <p>
+                <span>{[r.address_line, r.city].filter(Boolean).join(', ')}</span>
+                {r.distanceKm != null && <span>{r.distanceKm.toFixed(1)} km</span>}
+              </p>
             </div>
           </Link>
         ))}

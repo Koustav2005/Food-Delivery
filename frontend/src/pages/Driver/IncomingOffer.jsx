@@ -58,13 +58,13 @@ export default function IncomingOffer({ offer, onSettled }) {
           </span>
           <div className="relative flex h-11 w-11 items-center justify-center">
             <svg width="44" height="44" viewBox="0 0 44 44" className="-rotate-90">
-              <circle cx="22" cy="22" r={RING_RADIUS} fill="none" stroke="#ede9fe" strokeWidth="3" />
+              <circle cx="22" cy="22" r={RING_RADIUS} fill="none" stroke="#fff0e8" strokeWidth="3" />
               <circle
                 cx="22"
                 cy="22"
                 r={RING_RADIUS}
                 fill="none"
-                stroke={expired ? '#cbd5e1' : '#7c3aed'}
+                stroke={expired ? '#cbd5e1' : '#e4470c'}
                 strokeWidth="3"
                 strokeLinecap="round"
                 strokeDasharray={RING_CIRCUMFERENCE}
@@ -101,30 +101,24 @@ export default function IncomingOffer({ offer, onSettled }) {
 
         {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
-        {expired ? (
-          <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-500">
-            This offer expired.
-          </p>
-        ) : (
-          <div className="mt-4 flex gap-3">
-            <button
-              type="button"
-              onClick={handleReject}
-              disabled={busy}
-              className="flex-1 rounded-md border border-slate-200 bg-white py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-            >
-              Reject
-            </button>
-            <button
-              type="button"
-              onClick={handleAccept}
-              disabled={busy}
-              className="flex-1 rounded-md bg-brand-600 hover:bg-brand-700 py-3 text-sm font-bold text-white transition disabled:opacity-50"
-            >
-              {busy ? 'Working…' : 'Accept'}
-            </button>
-          </div>
-        )}
+        <div className="mt-4 flex gap-3">
+          <button
+            type="button"
+            onClick={handleReject}
+            disabled={busy}
+            className="flex-1 rounded-md border border-slate-200 bg-white py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            Reject
+          </button>
+          <button
+            type="button"
+            onClick={handleAccept}
+            disabled={busy}
+            className="flex-1 rounded-md bg-brand-600 hover:bg-brand-700 py-3 text-sm font-bold text-white transition disabled:opacity-50"
+          >
+            {busy ? 'Working…' : 'Accept'}
+          </button>
+        </div>
       </div>
     </div>
   )

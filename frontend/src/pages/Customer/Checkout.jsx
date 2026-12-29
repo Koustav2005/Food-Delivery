@@ -263,6 +263,7 @@ export default function Checkout({ user }) {
       </div>
 
       <div className="cd-card cd-order-summary">
+        <h2>Bill details</h2>
         <div className="cd-cart-summary-row">
           <span>Subtotal</span>
           <span>₹{subtotal.toFixed(2)}</span>

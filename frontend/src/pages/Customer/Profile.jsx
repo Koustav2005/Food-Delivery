@@ -58,12 +58,14 @@ export default function Profile({ user }) {
     <div className="cd-profile-page">
       <h1>Profile</h1>
 
-      <div className="cd-card">
-        <h2>Account</h2>
-        <p>{customer?.full_name}</p>
-        <p className="cd-hint">{customer?.email}</p>
-        <p className="cd-hint">{customer?.phone}</p>
-        <button type="button" className="cd-btn cd-btn-secondary" onClick={() => supabase.auth.signOut()}>
+      <div className="cd-card cd-profile-head">
+        <span className="cd-avatar" aria-hidden="true">{customer?.full_name?.trim()?.[0]?.toUpperCase() ?? '?'}</span>
+        <div>
+          <h2>{customer?.full_name}</h2>
+          <p className="cd-hint">{customer?.email}</p>
+          <p className="cd-hint">{customer?.phone}</p>
+        </div>
+        <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => supabase.auth.signOut()}>
           Sign out
         </button>
       </div>

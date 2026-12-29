@@ -1,8 +1,8 @@
 .ad-page {
-  --ad-c1: #12262b;
-  --ad-c2: #12262b;
-  --ad-border: #d9dfde;
-  --ad-sub: #5c6b6f;
+  --ad-c1: var(--ink-strong);
+  --ad-c2: var(--ink-strong);
+  --ad-border: #e3e7de;
+  --ad-sub: #5d6a63;
   max-width: 1080px;
   margin: 0 auto;
   padding: 32px 20px 64px;
@@ -167,7 +167,7 @@
 
 
 body:has(.ad-page) {
-  background: #eef1f0;
+  background: var(--page);
 }
 
 .ad-page h1,
@@ -178,10 +178,18 @@ body:has(.ad-page) {
 }
 
 /* Modern operations workspace */
-.ad-page { max-width: 1180px; padding-top: 40px; color: #102b2d; }
-.ad-header { padding: 20px 22px; border: 1px solid #dce8e3; border-radius: 20px; background: #fff; box-shadow: 0 10px 30px rgba(16,43,45,.06); }
-.ad-tabs { border: 1px solid #dce8e3; background: #f5f8f7; }
-.ad-tabs-indicator { background: #087f78; box-shadow: 0 5px 14px rgba(8,127,120,.22); }
-.ad-card { border-color: #dce8e3; border-radius: 18px; box-shadow: 0 10px 30px rgba(16,43,45,.06); }
-.ad-stat-value { color: #04554f; font-size: 32px; }
+.ad-page { max-width: 1180px; padding-top: 40px; color: var(--ink-strong); }
+.ad-header { padding: 20px 22px; border: 1px solid #e3e7de; border-radius: 20px; background: #fff; box-shadow: 0 10px 30px rgba(20, 36, 29,.06); }
+.ad-tabs { border: 1px solid #e3e7de; background: var(--page); }
+.ad-tabs-indicator { background: var(--brand); box-shadow: 0 5px 14px rgba(20, 36, 29,.22); }
+.ad-card { border-color: #e3e7de; border-radius: 18px; box-shadow: 0 10px 30px rgba(20, 36, 29,.06); }
+.ad-stat-value { color: var(--brand-deep); font-size: 32px; }
 .ad-btn { border-radius: 12px; }
+
+/* ---------- Layout fixes ---------- */
+.ad-page { width: 100%; box-sizing: border-box; text-align: left; }
+.ad-header { align-items: center; gap: 12px; flex-wrap: wrap; padding: 20px; border-radius: 22px; background: linear-gradient(130deg, var(--pine), #1f7a55); }
+.ad-page .ad-header h1 { margin: 0; color: #fff; font-size: 24px; line-height: 1.2; letter-spacing: -0.01em; }
+.ad-header .ad-hint { color: rgba(255, 255, 255, 0.8); }
+.ad-header-actions .ad-btn { white-space: nowrap; }
+.ad-page .ad-tabs-indicator { background: var(--brand); }

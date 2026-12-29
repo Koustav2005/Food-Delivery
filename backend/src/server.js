@@ -7,24 +7,29 @@ const { Server } = require('socket.io')
 
 const { createOrdersRouter } = require('./routes/orders')
 const { createOffersRouter } = require('./routes/offers')
-const { recoverPendingAssignments } = require('./assignment')
+const { startDispatchLoop } = require('./assignment')
 
 const app = express()
 const server = http.createServer(app)
 
-const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173'
+const frontendOrigins = (process.env.FRONTEND_ORIGINS || process.env.FRONTEND_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin || frontendOrigins.includes(origin)) return callback(null, true)
+    return callback(new Error(`CORS blocked origin: ${origin}`))
+  },
+  credentials: true,
+}
 
 const io = new Server(server, {
-  cors: { origin: frontendOrigin },
+  cors: corsOptions,
 })
 
-app.use(cors({
-    origin: [
-        "http://localhost:5173",
-        "http://192.168.1.5:5173"
-    ],
-    credentials: true
-}));
+app.use(cors(corsOptions))
 app.use(express.json())
 
 app.get('/health', (_req, res) => res.json({ ok: true }))
@@ -37,10 +42,19 @@ io.on('connection', (socket) => {
   socket.on('leave:order', (orderId) => socket.leave(`order:${orderId}`))
 })
 
+// `docker stop` sends SIGTERM: stop taking connections, let requests in flight
+// finish, then exit. The timer covers connections that never close.
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    setTimeout(() => process.exit(0), 5000).unref()
+    io.close(() => process.exit(0))
+  })
+}
+
 const port = process.env.PORT || 4000
 server.listen(port,'0.0.0.0',() => {
-  console.log(`[server] listening on :${port}, accepting requests from ${frontendOrigin}`)
+  console.log(`[server] listening on :${port}, accepting requests from ${frontendOrigins.join(', ')}`)
   // Give drivers' browsers a moment to reconnect and rejoin their
-  // driver:<id> room after a restart before re-broadcasting any offers.
-  setTimeout(() => recoverPendingAssignments(io), 5000)
+  // driver:<id> room after a restart before sending any offers.
+  setTimeout(() => startDispatchLoop(io), 5000)
 })

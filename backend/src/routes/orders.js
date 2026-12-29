@@ -11,8 +11,11 @@ function createOrdersRouter(io) {
   // Supabase session, so the ownership trigger sees a real auth.uid()).
   // This just kicks off the driver-matching engine for that order.
   router.post('/:id/ready', async (req, res) => {
-    await assignDriverForOrder(req.params.id, io)
-    res.json({ ok: true })
+    const result = await assignDriverForOrder(req.params.id, io)
+    if (!result?.ok && !result?.retrying) {
+      return res.status(500).json(result ?? { ok: false, reason: 'Driver dispatch failed.' })
+    }
+    res.status(result?.retrying ? 202 : 200).json(result ?? { ok: true })
   })
 
   router.post('/:id/pickup', async (req, res) => {

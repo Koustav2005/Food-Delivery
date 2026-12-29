@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../utils/supabase'
 import { STATUS_LABELS, isTerminal } from '../../shared/orderStatus'
+import FoodArt from '../../shared/FoodArt'
 
 export default function OrderHistory({ user }) {
   const [orders, setOrders] = useState([])
@@ -12,7 +13,7 @@ export default function OrderHistory({ user }) {
   const load = async () => {
     const { data: orderRows } = await supabase
       .from('orders')
-      .select('*, restaurants(name)')
+      .select('*, restaurants(name, city, cuisine_tags, cover_image_url), order_items(id, item_name, quantity)')
       .eq('customer_id', user.id)
       .order('placed_at', { ascending: false })
 
@@ -34,6 +35,21 @@ export default function OrderHistory({ user }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
+
+    const channel = supabase
+      .channel(`customer-orders-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'orders', filter: `customer_id=eq.${user.id}` },
+        load,
+      )
+      .subscribe()
+    const polling = setInterval(load, 5000)
+
+    return () => {
+      clearInterval(polling)
+      supabase.removeChannel(channel)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id])
 
@@ -55,18 +71,33 @@ export default function OrderHistory({ user }) {
       {orders.map((order) => (
         <div key={order.id} className="cd-card cd-history-order">
           <div className="cd-order-head">
-            <span>{order.restaurants?.name ?? 'Restaurant'}</span>
+            <FoodArt
+              name={`${order.restaurants?.cuisine_tags?.join(' ') ?? ''} ${order.restaurants?.name ?? ''}`}
+              src={order.restaurants?.cover_image_url}
+            />
+            <div>
+              <h2>{order.restaurants?.name ?? 'Restaurant'}</h2>
+              <p className="cd-hint">{order.restaurants?.city}</p>
+            </div>
             <span className={`cd-status-pill cd-status-${order.status.toLowerCase()}`}>
               {STATUS_LABELS[order.status] ?? order.status}
             </span>
           </div>
-          <p className="cd-hint">
-            {new Date(order.placed_at).toLocaleString()} · ₹{order.total}
-          </p>
+          <ul className="cd-order-lines">
+            {(order.order_items ?? []).map((item) => (
+              <li key={item.id}>
+                {item.quantity} × {item.item_name}
+              </li>
+            ))}
+          </ul>
+          <div className="cd-order-foot">
+            <span>{new Date(order.placed_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+            <strong>₹{order.total}</strong>
+          </div>
 
           <div className="cd-history-actions">
             {!isTerminal(order.status) && (
-              <Link to={`/orders/${order.id}/track`} className="cd-btn cd-btn-secondary">
+              <Link to={`/orders/${order.id}/track`} className="cd-btn cd-btn-primary">
                 Track order
               </Link>
             )}
@@ -74,13 +105,14 @@ export default function OrderHistory({ user }) {
               <RatingForm
                 label="Rate restaurant"
                 onSubmit={async (rating, comment) => {
-                  await supabase.from('restaurant_ratings').insert({
+                  const { error } = await supabase.from('restaurant_ratings').insert({
                     order_id: order.id,
                     customer_id: user.id,
                     restaurant_id: order.restaurant_id,
                     rating,
                     comment: comment || null,
                   })
+                  if (error) return error.message
                   setRatedRestaurants((prev) => new Set(prev).add(order.id))
                 }}
               />
@@ -89,13 +121,14 @@ export default function OrderHistory({ user }) {
               <RatingForm
                 label="Rate driver"
                 onSubmit={async (rating, comment) => {
-                  await supabase.from('driver_ratings').insert({
+                  const { error } = await supabase.from('driver_ratings').insert({
                     order_id: order.id,
                     customer_id: user.id,
                     driver_id: order.driver_id,
                     rating,
                     comment: comment || null,
                   })
+                  if (error) return error.message
                   setRatedDrivers((prev) => new Set(prev).add(order.id))
                 }}
               />
@@ -112,6 +145,7 @@ function RatingForm({ label, onSubmit }) {
   const [rating, setRating] = useState(5)
   const [comment, setComment] = useState('')
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   if (!open) {
     return (
@@ -127,9 +161,10 @@ function RatingForm({ label, onSubmit }) {
       onSubmit={async (e) => {
         e.preventDefault()
         setSaving(true)
-        await onSubmit(rating, comment)
+        const failure = await onSubmit(rating, comment)
         setSaving(false)
-        setOpen(false)
+        if (failure) setError(`Couldn't save your rating: ${failure}`)
+        else setOpen(false)
       }}
     >
       <div className="cd-star-row">
@@ -145,6 +180,7 @@ function RatingForm({ label, onSubmit }) {
           </button>
         ))}
       </div>
+      {error && <p className="cd-hint" role="alert">{error}</p>}
       <input placeholder="Optional comment" value={comment} onChange={(e) => setComment(e.target.value)} />
       <button type="submit" className="cd-btn cd-btn-primary" disabled={saving}>
         {saving ? 'Saving…' : `Submit ${label.toLowerCase()}`}

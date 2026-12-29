@@ -5,6 +5,7 @@ import DriverHome from './DriverHome'
 import DriverProfile from './DriverProfile'
 import DriverEarnings from './DriverEarnings'
 import DriverHistory from './DriverHistory'
+import useDriverDispatch from './useDriverDispatch'
 import { IconHome, IconWallet, IconHistory, IconUserCircle, IconLogOut } from './icons'
 import './driver.css'
 
@@ -19,6 +20,9 @@ export default function DriverPortal({ user }) {
   const [driver, setDriver] = useState(null)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('home')
+
+  // Lives here, not in DriverHome, so offers keep arriving on every tab.
+  const dispatch = useDriverDispatch(driver)
 
   useEffect(() => {
     let active = true
@@ -49,16 +53,19 @@ export default function DriverPortal({ user }) {
     )
   }
 
+  const onTrip = tab === 'home' && Boolean(dispatch.activeOrder)
+
   return (
-    <div className="driver-portal min-h-screen bg-[#eef1f0] pb-28">
-      <header className="dp-hero rounded-b-xl px-5 pb-7 pt-6 text-white">
+    <div className="driver-portal min-h-screen bg-[#f9faf6] pb-28">
+      {!onTrip && (
+      <header className="dp-hero rounded-b-3xl px-5 pb-8 pt-5 text-white">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-md bg-white/15 text-lg font-bold backdrop-blur">
               {driver.full_name?.trim()?.[0]?.toUpperCase() ?? '?'}
             </div>
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-brand-100/90">Delivery partner</p>
+              <p className="text-xs font-medium text-white/80">{driver.vehicle_type ? `${driver.vehicle_type} partner` : 'Delivery partner'}</p>
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-bold leading-tight">{driver.full_name}</h1>
                 <span className="relative flex h-2.5 w-2.5">
@@ -83,14 +90,20 @@ export default function DriverPortal({ user }) {
             <IconLogOut width={18} height={18} />
           </button>
         </div>
-        <div className="dp-hero-meta">
-          <span>Live dispatch workspace</span>
-          <span>{driver.vehicle_type || 'Delivery partner'}</span>
-        </div>
       </header>
+      )}
 
-      <main className="mx-auto -mt-4 max-w-2xl px-4">
-        {tab === 'home' && <DriverHome driver={driver} onDriverChange={setDriver} />}
+      <main className={`mx-auto max-w-2xl px-4 ${onTrip ? '' : '-mt-4'}`}>
+        {tab !== 'home' && dispatch.offer && (
+          <button
+            type="button"
+            onClick={() => setTab('home')}
+            className="dp-rise-in mb-3 w-full rounded-md bg-brand-600 px-4 py-3 text-sm font-bold text-white hover:bg-brand-700"
+          >
+            New delivery offer. Tap to view
+          </button>
+        )}
+        {tab === 'home' && <DriverHome driver={driver} onDriverChange={setDriver} dispatch={dispatch} />}
         {tab === 'earnings' && <DriverEarnings driver={driver} />}
         {tab === 'history' && <DriverHistory driver={driver} />}
         {tab === 'profile' && <DriverProfile driver={driver} />}

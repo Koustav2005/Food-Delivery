@@ -4,6 +4,7 @@ import { supabase } from '../../utils/supabase'
 import { toSelection, validateSelection } from '../../lib/cartOptions'
 import { bestsellerIds } from '../../lib/restaurantDiscovery'
 import { useCart } from './CartContext'
+import FoodArt from '../../shared/FoodArt'
 
 export default function RestaurantMenu() {
   const { id } = useParams()
@@ -17,6 +18,7 @@ export default function RestaurantMenu() {
   const [customizing, setCustomizing] = useState(null)
   const [bestsellers, setBestsellers] = useState(() => new Set())
   const [loading, setLoading] = useState(true)
+  const [vegOnly, setVegOnly] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -83,8 +85,12 @@ export default function RestaurantMenu() {
     const last = lines[lines.length - 1]
     if (last) setQuantity(last.lineId, last.quantity - 1)
   }
-  const itemsFor = (categoryId) => menuItems.filter((m) => m.category_id === categoryId)
-  const uncategorized = menuItems.filter((m) => !m.category_id)
+  const shown = vegOnly ? menuItems.filter((m) => m.is_veg) : menuItems
+  const itemsFor = (categoryId) => shown.filter((m) => m.category_id === categoryId)
+  const uncategorized = shown.filter((m) => !m.category_id)
+  const inCart = restaurantId === id ? items : []
+  const cartCount = inCart.reduce((n, i) => n + i.quantity, 0)
+  const cartTotal = inCart.reduce((sum, i) => sum + i.price * i.quantity, 0)
 
   return (
     <div className="cd-menu-page">
@@ -92,24 +98,43 @@ export default function RestaurantMenu() {
         ← All restaurants
       </button>
 
+      <div className="cd-menu-cover">
+        <FoodArt name={`${restaurant.cuisine_tags?.join(' ') ?? ''} ${restaurant.name}`} src={restaurant.cover_image_url} />
+      </div>
       <div className="cd-menu-header">
-        {restaurant.cover_image_url && (
-          <img className="cd-menu-cover" src={restaurant.cover_image_url} alt="" loading="lazy" />
-        )}
         <h1>{restaurant.name}</h1>
         {restaurant.description && <p>{restaurant.description}</p>}
+        <p>{[restaurant.address_line, restaurant.city].filter(Boolean).join(', ')}</p>
         <div className="cd-menu-meta">
-          <span>{[restaurant.address_line, restaurant.city].filter(Boolean).join(', ')}</span>
-          <span>~{restaurant.avg_prep_minutes} min</span>
+          <span>{restaurant.avg_prep_minutes} min to prepare</span>
           <span className={restaurant.is_open ? 'cd-open' : 'cd-closed'}>
             {restaurant.is_open ? 'Open now' : 'Currently closed'}
           </span>
         </div>
       </div>
 
+      <div className="cd-menu-tools">
+        <button type="button" className={`cd-filter-chip ${vegOnly ? 'active' : ''}`} aria-pressed={vegOnly} onClick={() => setVegOnly(!vegOnly)}>
+          Veg only
+        </button>
+        {categories
+          .filter((cat) => itemsFor(cat.id).length > 0)
+          .map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              className="cd-filter-chip"
+              onClick={() => document.getElementById(`menu-${cat.id}`)?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              {cat.name}
+            </button>
+          ))}
+      </div>
+
       {categories.map((cat) => (
         <MenuSection
           key={cat.id}
+          anchor={`menu-${cat.id}`}
           title={cat.name}
           items={itemsFor(cat.id)}
           qtyFor={qtyFor}
@@ -143,19 +168,22 @@ export default function RestaurantMenu() {
         />
       )}
 
-      {items.length > 0 && restaurantId === id && (
+      {cartCount > 0 && (
         <Link to="/cart" className="cd-cart-fab">
-          View cart · {items.reduce((n, i) => n + i.quantity, 0)} items
+          <span>
+            {cartCount} item{cartCount === 1 ? '' : 's'} | ₹{cartTotal.toFixed(0)}
+          </span>
+          <span>View cart</span>
         </Link>
       )}
     </div>
   )
 }
 
-function MenuSection({ title, items, qtyFor, optionGroups, bestsellers, onAdd, onRemoveOne }) {
+function MenuSection({ anchor, title, items, qtyFor, optionGroups, bestsellers, onAdd, onRemoveOne }) {
   if (items.length === 0) return null
   return (
-    <div className="cd-menu-section">
+    <div className="cd-menu-section" id={anchor}>
       <h2>{title}</h2>
       <ul>
         {items.map((item) => {
@@ -165,7 +193,6 @@ function MenuSection({ title, items, qtyFor, optionGroups, bestsellers, onAdd, o
               <div className="cd-menu-item-info">
                 <span className="cd-item-name">
                   <i className={`cd-veg-dot ${item.is_veg ? 'veg' : 'nonveg'}`} aria-hidden="true" />
-                  {item.image_url && <img className="cd-item-thumb" src={item.image_url} alt="" loading="lazy" />}
                   {item.name}
                   {bestsellers.has(item.id) && <span className="cd-bestseller">Bestseller</span>}
                 </span>
@@ -177,6 +204,8 @@ function MenuSection({ title, items, qtyFor, optionGroups, bestsellers, onAdd, o
                 {!item.is_available && <span className="cd-unavailable-tag">Currently unavailable</span>}
               </div>
 
+              <div className="cd-item-media">
+              <FoodArt name={item.name} src={item.image_url} />
               {item.is_available && (
                 <div className="cd-item-action">
                   {qty === 0 ? (
@@ -196,6 +225,7 @@ function MenuSection({ title, items, qtyFor, optionGroups, bestsellers, onAdd, o
                   )}
                 </div>
               )}
+              </div>
             </li>
           )
         })}

@@ -1,0 +1,9 @@
+.food-art { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; object-fit: cover; color: #fff; overflow: hidden; }
+.food-art svg { width: 42%; height: 42%; max-width: 76px; max-height: 76px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.22)); }
+.food-art-tomato { background: radial-gradient(circle at 25% 20%, #ff9a5c, #d93a12 70%); }
+.food-art-saffron { background: radial-gradient(circle at 25% 20%, #ffd166, #e4700c 72%); }
+.food-art-leaf { background: radial-gradient(circle at 25% 20%, #74c47f, #14684a 72%); }
+.food-art-wheat { background: radial-gradient(circle at 25% 20%, #f6cf7e, #b5761b 72%); }
+.food-art-berry { background: radial-gradient(circle at 25% 20%, #ff9bb0, #b5305c 72%); }
+.food-art-cocoa { background: radial-gradient(circle at 25% 20%, #c99a74, #6b3f24 72%); }
+.food-art-sky { background: radial-gradient(circle at 25% 20%, #7fd4e6, #16708f 72%); }

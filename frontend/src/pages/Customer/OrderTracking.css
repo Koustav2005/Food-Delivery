@@ -1,0 +1,75 @@
+/* Order tracking: arrival time first, then the map, then who and what. */
+.ot-page { display: flex; flex-direction: column; gap: 12px; }
+
+.ot-banner { padding: 20px; border-radius: var(--r-md); background: var(--teal); color: #fff; }
+.ot-banner h1 { margin: 4px 0; color: #fff; font-size: clamp(2rem, 8vw, 2.75rem); font-variant-numeric: tabular-nums; }
+.ot-banner p { opacity: 0.9; }
+.ot-banner-failed { background: var(--chilli); }
+
+.ot-columns { display: flex; flex-direction: column; gap: 12px; }
+.ot-map { height: 46svh; min-height: 280px; border-radius: var(--r-md); overflow: hidden; }
+.ot-details { display: flex; flex-direction: column; gap: 12px; }
+.ot-details > .cd-card { margin: 0; }
+.ot-details h2 { font-size: 1.05rem; }
+
+.ot-rider { display: flex; align-items: center; gap: 12px; }
+.ot-rider > div { flex: 1; min-width: 0; }
+.ot-rider p, .ot-otp p { color: var(--sub); font-size: 0.875rem; }
+.ot-avatar {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--marigold-wash);
+  font-family: var(--display);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.ot-call {
+  padding: 10px 18px;
+  border: 1px solid var(--teal);
+  border-radius: var(--r-sm);
+  font-weight: 700;
+  text-decoration: none;
+}
+.cd-app .ot-call { color: var(--teal); }
+
+.ot-otp { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ot-otp strong { font-family: var(--display); font-size: 2rem; letter-spacing: 0.2em; color: var(--teal); }
+
+.ot-timeline { list-style: none; }
+.ot-timeline li { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 22px 30px; color: var(--sub); }
+.ot-timeline li:last-child { padding-bottom: 0; }
+.ot-timeline li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--steel);
+  background: #fff;
+}
+.ot-timeline li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: 21px; bottom: 1px; width: 2px; background: var(--steel); }
+.ot-timeline li.done { color: var(--ink); }
+.ot-timeline li.done::before, .ot-timeline li.current::before { border-color: var(--teal); background: var(--teal); }
+.ot-timeline li.done::after { background: var(--teal); }
+.ot-timeline li.current { color: var(--ink); font-weight: 700; }
+.ot-timeline li.current::before { box-shadow: 0 0 0 4px var(--teal-wash); }
+.ot-timeline time { font-weight: 400; font-size: 0.875rem; }
+
+.ot-summary ul { margin: 8px 0; padding: 0; list-style: none; color: var(--sub); }
+.ot-total { display: flex; justify-content: space-between; margin: 8px 0; padding-top: 8px; border-top: 1px dashed var(--steel); }
+
+@media (min-width: 900px) {
+  .ot-columns { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+  .ot-columns > .ot-details:only-child { grid-column: 1 / -1; }
+  .ot-map { position: sticky; top: 16px; height: 70svh; }
+}
+
+/* ---------- Brand highlights ---------- */
+
+.ot-banner { background: linear-gradient(120deg, var(--pine), #1f7a55); }
+.ot-banner-failed { background: var(--ink-strong); }
